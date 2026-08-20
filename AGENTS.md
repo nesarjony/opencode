@@ -4,6 +4,13 @@
 - The default branch in this repo is `dev`.
 - Local `main` ref may not exist; use `dev` or `origin/dev` for diffs.
 
+## Code Graph
+
+- Use the global `graph` command first for codebase discovery, architectural tracing, callers, callees, impact analysis, and paths between components.
+- Start with `graph status` to identify the indexed repository and branch, then use scoped commands such as `graph query TERMS --repo opencode --branch BRANCH`, `graph query --callers LABEL ...`, `graph query --callees LABEL ...`, or `graph query --impact LABEL ...`.
+- Treat an empty Graph result only as a signal to refine the query or fall back to `rg`; it is not proof that the code or relationship does not exist.
+- Use `rg` directly for exact literals, unindexed files, generated artifacts, and final source-level verification after Graph identifies the relevant area.
+
 ## Branch Names
 
 Use a short branch name of at most three words, separated by hyphens. Do not use slashes or type prefixes such as `feat/` or `fix/`.

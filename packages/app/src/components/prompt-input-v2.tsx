@@ -6,9 +6,12 @@ import { Icon } from "@opencode-ai/ui/v2/icon"
 import { KeybindV2 } from "@opencode-ai/ui/v2/keybind-v2"
 import { TooltipV2 } from "@opencode-ai/ui/v2/tooltip-v2"
 import type { ReferenceInfo } from "@opencode-ai/sdk/v2/client"
-import { createEffect, createMemo, on, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, on, Show } from "solid-js"
 import { ModelSelectorPopoverV2 } from "@/components/dialog-select-model"
 import { DialogSelectModelUnpaidV2 } from "@/components/dialog-select-model-unpaid-v2"
+import { DialogQuickSnippets } from "@/components/dialog-quick-snippets"
+import { QuickBar } from "@/components/prompt-input/quick-bar"
+import { QuickToggle } from "@/components/prompt-input/quick-toggle"
 import type { PromptInputProps } from "@/components/prompt-input/contracts"
 import { normalizePromptHistoryEntry, promptLength, type PromptHistoryComment } from "@/components/prompt-input/history"
 import { createPersistedPromptInputHistory } from "@/components/prompt-input/history-store"
@@ -37,6 +40,8 @@ export type PromptInputV2ComposerProps = {
   class?: string
   controller: PromptInputV2ComposerController
   borderUnderlay?: boolean
+  /** Board panes trade a second quick-action row for transcript space. */
+  quickCompact?: boolean
 }
 
 export type PromptInputV2ControllerProps = Omit<PromptInputProps, "class" | "submission">
@@ -49,6 +54,11 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
   const command = useCommand()
   const language = useLanguage()
 
+  // One per composer, so a split window opens the bar in the pane you clicked
+  // and nowhere else. The snippets themselves stay global - it is only whether
+  // the drawer is open that belongs to a single pane.
+  const [quickOpen, setQuickOpen] = createSignal(false)
+
   return (
     <div class="flex flex-col gap-3">
       <PromptInputV2
@@ -58,6 +68,10 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
         variantControlVisible={!props.controller.model.loading}
         attachKeybind={command.keybindParts("file.attach")}
         attachShortcut={command.keybind("file.attach")}
+        chips={<QuickBar controller={props.controller} compact={props.quickCompact} open={quickOpen()} onClose={() => setQuickOpen(false)} />}
+        quickToggle={<QuickToggle open={quickOpen()} onToggle={() => setQuickOpen((value) => !value)} />}
+        pinsLabel={language.t("quick.snippets.title")}
+        onPins={() => dialog.show(() => <DialogQuickSnippets />)}
         modelControl={
           <PromptInputV2ModelControl
             loading={props.controller.model.loading}

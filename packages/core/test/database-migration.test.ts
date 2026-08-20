@@ -76,6 +76,14 @@ describe("DatabaseMigration", () => {
           yield* db.get(sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'session_context_epoch'`),
         ).toEqual({ name: "session_context_epoch" })
         expect(
+          yield* db.get(sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'board_workspace'`),
+        ).toEqual({ name: "board_workspace" })
+        expect(
+          (yield* db.all<{ from: string; on_delete: string }>(sql`PRAGMA foreign_key_list('board_session')`)).find(
+            (foreignKey) => foreignKey.from === "workspace_id",
+          ),
+        ).toMatchObject({ on_delete: "SET NULL" })
+        expect(
           yield* db.get(
             sql`SELECT name FROM pragma_table_info('session_context_epoch') WHERE name IN ('agent', 'replacement_seq', 'revision')`,
           ),

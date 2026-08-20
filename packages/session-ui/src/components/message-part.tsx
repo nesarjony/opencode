@@ -434,7 +434,12 @@ function tone(name: string) {
   return agentPalette[hash % agentPalette.length]
 }
 
-function taskAgent(
+/**
+ * Exported so the subagent rail tints a row with the same colour the task card
+ * for that dispatch already carries in the transcript. Two palettes for one
+ * agent would defeat the only thing the colour is for - recognising it.
+ */
+export function taskAgent(
   raw: unknown,
   list?: readonly { name: string; color?: string }[],
 ): { name?: string; color?: string; v2Color?: string } {

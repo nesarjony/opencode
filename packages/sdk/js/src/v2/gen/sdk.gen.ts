@@ -15,6 +15,38 @@ import type {
   AuthRemoveResponses,
   AuthSetErrors,
   AuthSetResponses,
+  BoardCreateErrors,
+  BoardCreateResponses,
+  BoardCreateWorkspaceErrors,
+  BoardCreateWorkspaceResponses,
+  BoardGetErrors,
+  BoardGetResponses,
+  BoardListErrors,
+  BoardListResponses,
+  BoardMoveSessionErrors,
+  BoardMoveSessionResponses,
+  BoardRemoveErrors,
+  BoardRemoveResponses,
+  BoardRemoveSessionErrors,
+  BoardRemoveSessionResponses,
+  BoardRemoveWorkspaceErrors,
+  BoardRemoveWorkspaceResponses,
+  BoardReorderSessionsErrors,
+  BoardReorderSessionsResponses,
+  BoardSessionErrors,
+  BoardSessionResponses,
+  BoardSessionsErrors,
+  BoardSessionsResponses,
+  BoardSessionWorkspaceErrors,
+  BoardSessionWorkspaceResponses,
+  BoardSetSessionWorkspaceErrors,
+  BoardSetSessionWorkspaceResponses,
+  BoardUpdateErrors,
+  BoardUpdateResponses,
+  BoardUpdateWorkspaceErrors,
+  BoardUpdateWorkspaceResponses,
+  BoardWorkspacesErrors,
+  BoardWorkspacesResponses,
   CommandListErrors,
   CommandListResponses,
   Config as Config3,
@@ -387,12 +419,16 @@ import type {
   V2SkillListResponses,
   VcsApplyErrors,
   VcsApplyResponses,
+  VcsCommitPatchErrors,
+  VcsCommitPatchResponses,
   VcsDiffErrors,
   VcsDiffRawErrors,
   VcsDiffRawResponses,
   VcsDiffResponses,
   VcsGetErrors,
   VcsGetResponses,
+  VcsHistoryErrors,
+  VcsHistoryResponses,
   VcsStatusErrors,
   VcsStatusResponses,
   WorktreeCreateErrors,
@@ -1414,6 +1450,416 @@ export class Event extends HeyApiClient {
   }
 }
 
+export class Board extends HeyApiClient {
+  public list<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<BoardListResponses, BoardListErrors, ThrowOnError>({
+      url: "/board",
+      ...options,
+    })
+  }
+
+  public create<ThrowOnError extends boolean = false>(
+    parameters?: {
+      name?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "body", key: "name" }] }])
+    return (options?.client ?? this.client).post<BoardCreateResponses, BoardCreateErrors, ThrowOnError>({
+      url: "/board",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  public remove<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "boardID" }] }])
+    return (options?.client ?? this.client).delete<BoardRemoveResponses, BoardRemoveErrors, ThrowOnError>({
+      url: "/board/{boardID}",
+      ...options,
+      ...params,
+    })
+  }
+
+  public get<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "boardID" }] }])
+    return (options?.client ?? this.client).get<BoardGetResponses, BoardGetErrors, ThrowOnError>({
+      url: "/board/{boardID}",
+      ...options,
+      ...params,
+    })
+  }
+
+  public update<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      name?: string
+      bookmarked?: boolean
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "body", key: "name" },
+            { in: "body", key: "bookmarked" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).patch<BoardUpdateResponses, BoardUpdateErrors, ThrowOnError>({
+      url: "/board/{boardID}",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  public workspaces<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "boardID" }] }])
+    return (options?.client ?? this.client).get<BoardWorkspacesResponses, BoardWorkspacesErrors, ThrowOnError>({
+      url: "/board/{boardID}/workspace",
+      ...options,
+      ...params,
+    })
+  }
+
+  public createWorkspace<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      name?: string
+      directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "body", key: "name" },
+            { in: "body", key: "directory" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      BoardCreateWorkspaceResponses,
+      BoardCreateWorkspaceErrors,
+      ThrowOnError
+    >({
+      url: "/board/{boardID}/workspace",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  public removeWorkspace<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      workspaceID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "path", key: "workspaceID" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).delete<
+      BoardRemoveWorkspaceResponses,
+      BoardRemoveWorkspaceErrors,
+      ThrowOnError
+    >({
+      url: "/board/{boardID}/workspace/{workspaceID}",
+      ...options,
+      ...params,
+    })
+  }
+
+  public updateWorkspace<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      workspaceID: string
+      name?: string
+      directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "path", key: "workspaceID" },
+            { in: "body", key: "name" },
+            { in: "body", key: "directory" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).patch<
+      BoardUpdateWorkspaceResponses,
+      BoardUpdateWorkspaceErrors,
+      ThrowOnError
+    >({
+      url: "/board/{boardID}/workspace/{workspaceID}",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  public sessions<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      limit?: string
+      offset?: string
+      search?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "query", key: "limit" },
+            { in: "query", key: "offset" },
+            { in: "query", key: "search" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<BoardSessionsResponses, BoardSessionsErrors, ThrowOnError>({
+      url: "/board/{boardID}/session",
+      ...options,
+      ...params,
+    })
+  }
+
+  public removeSession<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "path", key: "sessionID" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).delete<BoardRemoveSessionResponses, BoardRemoveSessionErrors, ThrowOnError>(
+      {
+        url: "/board/{boardID}/session/{sessionID}",
+        ...options,
+        ...params,
+      },
+    )
+  }
+
+  public session<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "path", key: "sessionID" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<BoardSessionResponses, BoardSessionErrors, ThrowOnError>({
+      url: "/board/{boardID}/session/{sessionID}",
+      ...options,
+      ...params,
+    })
+  }
+
+  public moveSession<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "path", key: "sessionID" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).put<BoardMoveSessionResponses, BoardMoveSessionErrors, ThrowOnError>({
+      url: "/board/{boardID}/session/{sessionID}",
+      ...options,
+      ...params,
+    })
+  }
+
+  public sessionWorkspace<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "path", key: "sessionID" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      BoardSessionWorkspaceResponses,
+      BoardSessionWorkspaceErrors,
+      ThrowOnError
+    >({
+      url: "/board/{boardID}/session/{sessionID}/workspace",
+      ...options,
+      ...params,
+    })
+  }
+
+  public setSessionWorkspace<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      sessionID: string
+      workspaceID?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "path", key: "sessionID" },
+            { in: "body", key: "workspaceID" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).put<
+      BoardSetSessionWorkspaceResponses,
+      BoardSetSessionWorkspaceErrors,
+      ThrowOnError
+    >({
+      url: "/board/{boardID}/session/{sessionID}/workspace",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  public reorderSessions<ThrowOnError extends boolean = false>(
+    parameters: {
+      boardID: string
+      sessionIDs?: Array<string>
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "boardID" },
+            { in: "body", key: "sessionIDs" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      BoardReorderSessionsResponses,
+      BoardReorderSessionsErrors,
+      ThrowOnError
+    >({
+      url: "/board/{boardID}/session/reorder",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
 export class Config2 extends HeyApiClient {
   /**
    * Get configuration
@@ -1986,6 +2432,44 @@ export class Path extends HeyApiClient {
   }
 }
 
+export class Commit extends HeyApiClient {
+  /**
+   * Get a commit patch
+   *
+   * Retrieve a commit diff against its selected parent.
+   */
+  public patch<ThrowOnError extends boolean = false>(
+    parameters: {
+      directory?: string
+      workspace?: string
+      commit: string
+      parent?: string
+      context?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+            { in: "query", key: "commit" },
+            { in: "query", key: "parent" },
+            { in: "query", key: "context" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<VcsCommitPatchResponses, VcsCommitPatchErrors, ThrowOnError>({
+      url: "/vcs/commit-patch",
+      ...options,
+      ...params,
+    })
+  }
+}
+
 export class Diff extends HeyApiClient {
   /**
    * Get raw VCS diff
@@ -2114,6 +2598,40 @@ export class Vcs extends HeyApiClient {
   }
 
   /**
+   * List Git commits
+   *
+   * List repository commits in graph order for commit-by-commit study.
+   */
+  public history<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+      limit?: string
+      offset?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+            { in: "query", key: "limit" },
+            { in: "query", key: "offset" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<VcsHistoryResponses, VcsHistoryErrors, ThrowOnError>({
+      url: "/vcs/history",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
    * Apply VCS patch
    *
    * Apply a raw patch to the current working tree.
@@ -2148,6 +2666,11 @@ export class Vcs extends HeyApiClient {
         ...params.headers,
       },
     })
+  }
+
+  private _commit?: Commit
+  get commit(): Commit {
+    return (this._commit ??= new Commit({ client: this.client }))
   }
 
   private _diff?: Diff
@@ -7105,6 +7628,11 @@ export class OpencodeClient extends HeyApiClient {
   private _event?: Event
   get event(): Event {
     return (this._event ??= new Event({ client: this.client }))
+  }
+
+  private _board?: Board
+  get board(): Board {
+    return (this._board ??= new Board({ client: this.client }))
   }
 
   private _config?: Config2

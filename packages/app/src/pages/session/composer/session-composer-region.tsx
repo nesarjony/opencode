@@ -36,17 +36,21 @@ export function SessionComposerRegion(props: {
           "md:max-w-200 md:mx-auto 2xl:max-w-[1000px]": controller.centered(),
         }}
       >
-        <Show when={controller.state.questionRequest()} keyed>
+        <Show
+          when={controller.state.permissionRequest()}
+          keyed
+          fallback={
+            <Show when={controller.state.questionRequest()} keyed>
+              {(request) => (
+                <div class="min-w-0 max-w-full overflow-hidden">
+                  <SessionQuestionDock request={request} onSubmit={controller.onResponseSubmit} />
+                </div>
+              )}
+            </Show>
+          }
+        >
           {(request) => (
-            <div>
-              <SessionQuestionDock request={request} onSubmit={controller.onResponseSubmit} />
-            </div>
-          )}
-        </Show>
-
-        <Show when={controller.state.permissionRequest()} keyed>
-          {(request) => (
-            <div>
+            <div class="min-w-0 max-w-full overflow-hidden">
               <SessionPermissionDock
                 request={request}
                 responding={controller.state.permissionResponding()}

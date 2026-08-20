@@ -103,6 +103,17 @@ describe("sessionQuestionRequest", () => {
 
     expect(sessionQuestionRequest(sessions, questions, "root")?.id).toBe("q-grand")
   })
+
+  test("keeps simultaneous root questions bound to their own sessions", () => {
+    const sessions = [session({ id: "first" }), session({ id: "second" })]
+    const questions = {
+      first: [question("q-first", "first")],
+      second: [question("q-second", "second")],
+    }
+
+    expect(sessionQuestionRequest(sessions, questions, "first")?.id).toBe("q-first")
+    expect(sessionQuestionRequest(sessions, questions, "second")?.id).toBe("q-second")
+  })
 })
 
 describe("todoState", () => {

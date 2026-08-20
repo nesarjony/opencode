@@ -1,10 +1,11 @@
-import type { FilePart, Project, UserMessage, VcsFileDiff } from "@opencode-ai/sdk/v2"
+import type { FilePart, Project, Session, UserMessage, VcsFileDiff } from "@opencode-ai/sdk/v2"
 import { getFilename } from "@opencode-ai/core/util/path"
 import { useDialog } from "@opencode-ai/ui/context/dialog"
 import { createQuery, skipToken, useMutation, useQueryClient } from "@tanstack/solid-query"
 import {
   batch,
   ErrorBoundary,
+  For,
   onCleanup,
   Suspense,
   Show,
@@ -23,6 +24,8 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { createMediaQuery } from "@solid-primitives/media"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { debounce } from "@solid-primitives/scheduled"
+import { BoardScopeContext, useBoardScope } from "@/context/board-scope"
+import { useBoardBar } from "@/context/board-bar"
 import { useLocal } from "@/context/local"
 import { FileProvider, selectionFromLines, useFile, type FileSelection, type SelectedLineRange } from "@/context/file"
 import { createStore } from "solid-js/store"
@@ -38,7 +41,7 @@ import { previewSelectedLines } from "@opencode-ai/session-ui/pierre/selection-b
 import { Button } from "@opencode-ai/ui/button"
 import { showToast } from "@/utils/toast"
 import { base64Encode, checksum } from "@opencode-ai/core/util/encode"
-import { useLocation, useNavigate, useParams, useSearchParams } from "@solidjs/router"
+import { A, useLocation, useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { NewSessionView, SessionHeader } from "@/components/session"
 import { ErrorPage } from "@/pages/error"
 import { CommentsProvider, useComments } from "@/context/comments"
@@ -103,6 +106,19 @@ import { legacySessionHref, requireServerKey, sessionHref } from "@/utils/sessio
 import { useUsageExceededDialogs } from "./session/usage-exceeded-dialogs"
 import { createSessionOwnership } from "./session/session-ownership"
 import { createSessionLineage } from "./session/session-lineage"
+import {
+  ancestryOf,
+  buildSubagentTree,
+  collectSubagents,
+  dispatcherOf,
+  siblingsOf,
+  subtreeOf,
+  type Subagent,
+} from "./session/subagents"
+import { listAllSessions } from "@/utils/session"
+import { SubagentRail } from "@/components/subagent/subagent-rail"
+import { SubagentBreadcrumb, SubagentFooter } from "@/components/subagent/subagent-nav"
+import { BoardGitStudy } from "@/pages/session/study/git-study"
 
 type FollowupItem = FollowupDraft & { id: string }
 type FollowupEdit = Pick<FollowupItem, "id" | "prompt" | "context">
@@ -169,6 +185,243 @@ export function TargetSessionRouteContent() {
         <ResolvedTargetSessionRoute />
       </SessionRouteErrorBoundary>
     </TargetServerScopedProviders>
+  )
+}
+
+/** A board-owned session keeps the Board URL as the canonical mobile route. */
+export function BoardSessionRouteContent() {
+  const params = useParams<{ boardId: string; id: string }>()
+  const server = useServer()
+  const serverSDK = useServerSDK()
+  const serverSync = useServerSync()
+  const boardSession = createQuery(() => ({
+    queryKey: ["board-session", serverSDK().scope, params.boardId, params.id] as const,
+    queryFn: ({ signal }) =>
+      serverSDK()
+        .client.board.session({ boardID: params.boardId, sessionID: params.id }, { signal })
+        .then((result) => result.data),
+    retry: false,
+  }))
+  const current = createSessionLineage(
+    () => params.id,
+    () => serverSync().session.lineage,
+  )
+  // Board membership is authorization, not session hydration. The Board API
+  // returns the legacy session shape and does not populate the V2 reactive
+  // store consumed by SessionPage. Resolve the complete parent chain before
+  // mounting the directory-scoped UI so a cold subagent navigation cannot
+  // render an empty page while its session is still absent from that store.
+  const directory = createMemo(() => (boardSession.data ? current()?.session.directory : undefined))
+  const workspaceTarget = createQuery(() => ({
+    enabled: Boolean(directory()),
+    queryKey: ["board-session-workspace", serverSDK().scope, params.boardId, params.id] as const,
+    queryFn: ({ signal }) =>
+      serverSDK()
+        .client.board.sessionWorkspace({ boardID: params.boardId, sessionID: params.id }, { signal })
+        .then((result) => result.data),
+    retry: false,
+  }))
+
+  return (
+    <Show
+      // Do not use a Show render callback here. Query refetches can dispose a
+      // callback's special accessor while its provider subtree is still
+      // resolving, which is Solid's "Stale read from <Show>" failure.
+      when={directory()}
+      fallback={
+        <Show
+          when={boardSession.isError}
+          fallback={<BoardSessionLoading />}
+        >
+          <div class="size-full p-4 flex items-center justify-center text-14-regular text-v2-text-text-muted">This session is not available in this Board.</div>
+        </Show>
+      }
+    >
+      <BoardSessionRouteReady
+        boardID={params.boardId}
+        sessionID={params.id}
+        directory={directory()!}
+        studyDirectory={workspaceTarget.data?.workspace?.directory ?? directory()!}
+        serverKey={server.key}
+      />
+    </Show>
+  )
+}
+
+function BoardSessionRouteReady(props: { boardID: string; sessionID: string; directory: string; studyDirectory: string; serverKey: ServerConnection.Key }) {
+  return (
+    <BoardScopeContext.Provider value={() => props.boardID}>
+      <TargetServerScopedProviders directory={() => props.directory} sessionID={() => props.sessionID}>
+        <SDKProvider directory={props.directory}>
+          <DirectoryDataProvider
+            directory={props.directory}
+            server={() => props.serverKey}
+            sessionHref={(sessionID) => `/boards/${encodeURIComponent(props.boardID)}/sessions/${encodeURIComponent(sessionID)}`}
+          >
+            <BoardSessionSurface
+              boardID={props.boardID}
+              sessionID={props.sessionID}
+              directory={props.directory}
+              studyDirectory={props.studyDirectory}
+            />
+          </DirectoryDataProvider>
+        </SDKProvider>
+      </TargetServerScopedProviders>
+    </BoardScopeContext.Provider>
+  )
+}
+
+function BoardSessionLoading() {
+  return (
+    <div class="flex size-full min-h-0 flex-col bg-v2-background-bg-base" aria-busy="true" aria-label="Opening session">
+      <div class="h-11 shrink-0 border-b border-v2-border-border-muted px-4 py-3">
+        <div class="h-3 w-36 animate-pulse rounded bg-v2-overlay-simple-overlay-hover" />
+      </div>
+      <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden px-4 py-6 sm:px-8">
+        <div class="max-w-[82%] space-y-2">
+          <div class="h-3 w-20 animate-pulse rounded bg-v2-overlay-simple-overlay-hover" />
+          <div class="h-3 w-full animate-pulse rounded bg-v2-overlay-simple-overlay-hover" />
+          <div class="h-3 w-4/5 animate-pulse rounded bg-v2-overlay-simple-overlay-hover" />
+        </div>
+        <div class="ml-auto max-w-[70%] space-y-2">
+          <div class="ml-auto h-3 w-16 animate-pulse rounded bg-v2-overlay-simple-overlay-hover" />
+          <div class="h-3 w-full animate-pulse rounded bg-v2-overlay-simple-overlay-hover" />
+        </div>
+      </div>
+      <div class="m-3 mt-0 shrink-0 rounded-xl bg-v2-background-bg-layer-01 p-3 ring-1 ring-inset ring-v2-border-border-muted sm:m-4">
+        <div class="h-12 animate-pulse rounded-lg bg-v2-overlay-simple-overlay-hover" />
+      </div>
+    </div>
+  )
+}
+
+function BoardSessionSurface(props: { boardID: string; sessionID: string; directory: string; studyDirectory: string }) {
+  const boardBar = useBoardBar()
+  const sync = useSync()
+  const [search] = useSearchParams<{ study?: string; layout?: "chat-top" }>()
+  const studyPosition = createMemo(() => search.layout === "chat-top" ? "bottom" : "top")
+  const title = createMemo(() => sync().session.get(props.sessionID)?.title ?? "Session")
+  const projectDirectory = createMemo(() => sync().project?.worktree ?? props.directory)
+  return (
+    <div class="flex size-full min-h-0 flex-col" classList={{ "board-session-bar-open": boardBar.visible() }}>
+      <Show when={boardBar.visible()}>
+        <BoardSessionHeader
+          boardID={props.boardID}
+          sessionID={props.sessionID}
+          title={title()}
+          projectDirectory={projectDirectory()}
+          directory={props.directory}
+          studyDirectory={props.studyDirectory}
+          branch={sync().data.vcs?.branch}
+        />
+      </Show>
+      <Show when={search.study === "git"}>
+        <BoardGitStudy boardID={props.boardID} sessionID={props.sessionID} directory={props.studyDirectory} position={studyPosition()} />
+      </Show>
+      <div class="min-h-0 flex-1" classList={{ "order-2": studyPosition() === "top", "order-1": studyPosition() === "bottom" }}>
+        <SessionRouteErrorBoundary sessionID={props.sessionID} padded>
+          <SessionPage />
+        </SessionRouteErrorBoundary>
+      </div>
+    </div>
+  )
+}
+
+/** A compact switcher, not a second tab bar: Board URLs remain the source of truth. */
+function BoardSessionHeader(props: {
+  boardID: string
+  sessionID: string
+  title: string
+  projectDirectory: string
+  directory: string
+  studyDirectory: string
+  branch?: string
+}) {
+  const serverSDK = useServerSDK()
+  const [menuOpen, setMenuOpen] = createSignal(false)
+  let menu: HTMLDivElement | undefined
+  const sessions = createQuery(() => ({
+    queryKey: ["board-session-switcher", serverSDK().scope, props.boardID] as const,
+    queryFn: async ({ signal }) => {
+      const result = await serverSDK().client.board.sessions({ boardID: props.boardID, limit: "4", offset: "0" }, { signal })
+      // Board membership is paged. A bare array belongs to the global session
+      // API and must never become a Board switcher list.
+      return result.data?.items ?? []
+    },
+    retry: false,
+  }))
+  createEffect(() => {
+    if (!menuOpen()) return
+    const close = (event: MouseEvent) => {
+      if (!menu?.contains(event.target as Node)) setMenuOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false)
+    }
+    window.addEventListener("mousedown", close)
+    window.addEventListener("keydown", escape)
+    onCleanup(() => {
+      window.removeEventListener("mousedown", close)
+      window.removeEventListener("keydown", escape)
+    })
+  })
+  return (
+    <header class="relative z-[100] flex h-11 shrink-0 items-center gap-2 border-b border-v2-border-border-muted bg-v2-background-bg-base px-3 pr-[68px] sm:px-3">
+      <A href={`/boards/${encodeURIComponent(props.boardID)}`} class="shrink-0 rounded-md px-1.5 py-1 text-[13px] font-[530] text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover">← Board</A>
+      <div class="min-w-0 max-w-[58vw] sm:max-w-md">
+        <h1 class="truncate text-[13px] font-[560] leading-4 text-v2-text-text-base">{props.title}</h1>
+        <div
+          class="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-v2-text-text-faint"
+          title={`Project: ${props.projectDirectory}\nChat worktree: ${props.directory}${props.branch ? `\nBranch: ${props.branch}` : ""}${props.studyDirectory !== props.directory ? `\nGit worktree: ${props.studyDirectory}` : ""}`}
+        >
+          <span class="min-w-0 truncate font-mono">{getFilename(props.projectDirectory)}</span>
+          <span aria-hidden="true" class="shrink-0 opacity-50">/</span>
+          <span class="min-w-0 truncate">{props.directory === props.projectDirectory ? "main" : getFilename(props.directory)}</span>
+          <Show when={props.branch}>
+            <span aria-hidden="true" class="shrink-0 opacity-50">·</span>
+            <span class="min-w-0 truncate">{props.branch}</span>
+          </Show>
+          <Show when={props.studyDirectory !== props.directory}>
+            <span aria-hidden="true" class="shrink-0 opacity-50">·</span>
+            <span class="min-w-0 truncate">git: {getFilename(props.studyDirectory)}</span>
+          </Show>
+        </div>
+      </div>
+      <div ref={menu} class="relative shrink-0">
+        <button
+          type="button"
+          class="flex size-8 items-center justify-center rounded-md text-[17px] tracking-[0.08em] text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover aria-expanded:bg-v2-overlay-simple-overlay-hover"
+          aria-label="Session navigation"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen()}
+          onClick={() => setMenuOpen(!menuOpen())}
+        >
+          •••
+        </button>
+        <Show when={menuOpen()}>
+          <div class="absolute left-0 top-10 z-[60] flex w-[min(320px,calc(100vw-24px))] flex-col rounded-xl bg-v2-background-bg-layer-01 p-1.5 shadow-[var(--v2-elevation-floating)]" role="menu" aria-label="Board sessions">
+            <A href={`/boards/${encodeURIComponent(props.boardID)}`} class="rounded-lg px-3 py-2 text-[13px] font-[530] text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover" role="menuitem" onClick={() => setMenuOpen(false)}>Board overview</A>
+            <A href={`/boards/${encodeURIComponent(props.boardID)}/sessions/${encodeURIComponent(props.sessionID)}?study=git`} class="rounded-lg px-3 py-2 text-[13px] font-[530] text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover" role="menuitem" onClick={() => setMenuOpen(false)}>Study Git history</A>
+            <div class="mx-2 my-1 border-t border-v2-border-border-muted" />
+            <p class="px-3 pb-1 pt-0.5 text-[11px] font-[530] uppercase tracking-[0.08em] text-v2-text-text-faint">Sessions</p>
+            <Show when={!sessions.isPending} fallback={<p class="px-3 py-3 text-[12px] text-v2-text-text-muted">Loading sessions…</p>}>
+              <For each={sessions.data ?? []}>{(session) => (
+                <A
+                  href={`/boards/${encodeURIComponent(props.boardID)}/sessions/${encodeURIComponent(session.id)}`}
+                  class="flex min-w-0 items-center gap-2 rounded-lg px-3 py-2 hover:bg-v2-overlay-simple-overlay-hover"
+                  classList={{ "bg-v2-overlay-simple-overlay-hover": session.id === props.sessionID }}
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <span class="min-w-0 flex-1 truncate text-[13px] font-[530] text-v2-text-text-base">{session.title || "Untitled session"}</span>
+                  <Show when={session.id === props.sessionID}><span class="shrink-0 text-[11px] font-medium text-v2-text-text-faint">Current</span></Show>
+                </A>
+              )}</For>
+            </Show>
+          </div>
+        </Show>
+      </div>
+    </header>
   )
 }
 
@@ -247,6 +500,7 @@ function ResolvedTargetSessionRoute() {
   const params = useParams<{ serverKey: string; id: string }>()
   const tabs = useTabs()
   const sync = useServerSync()
+  const boardID = useBoardScope()
   const serverKey = createMemo(() => requireServerKey(params.serverKey))
   const current = createSessionLineage(
     () => params.id,
@@ -258,10 +512,12 @@ function ResolvedTargetSessionRoute() {
   createEffect(() => {
     const session = current()
     if (!session) return
-    tabs.addSessionTab({
-      server: serverKey(),
-      sessionId: session.root.id,
-    })
+    if (!boardID()) {
+      tabs.addSessionTab({
+        server: serverKey(),
+        sessionId: session.root.id,
+      })
+    }
   })
 
   return (
@@ -271,7 +527,15 @@ function ResolvedTargetSessionRoute() {
     // targets resolve synchronously from the sync cache.
     <Show when={directory()}>
       <SDKProvider directory={targetDirectory}>
-        <DirectoryDataProvider directory={targetDirectory} server={serverKey}>
+        <DirectoryDataProvider
+          directory={targetDirectory}
+          server={serverKey}
+          sessionHref={
+            boardID()
+              ? (sessionID) => `/boards/${encodeURIComponent(boardID()!)}/sessions/${encodeURIComponent(sessionID)}`
+              : undefined
+          }
+        >
           <TargetSessionPage />
         </DirectoryDataProvider>
       </SDKProvider>
@@ -326,23 +590,25 @@ function SessionProviders(props: ParentProps) {
   )
 }
 
-function SessionRouteFrame(props: ParentProps<{ padded?: boolean }>) {
+function SessionRouteFrame(props: ParentProps<{ padded?: boolean; board?: boolean }>) {
   return (
-    <div class="relative size-full overflow-hidden flex flex-col" classList={{ "p-2": props.padded }}>
+    <div class="relative size-full overflow-hidden flex flex-col" classList={{ "p-2": props.padded, "board-session-canvas": props.board }}>
       {props.children}
     </div>
   )
 }
 
-function SessionPanelFrame(props: ParentProps<{ newLayout: boolean; raised?: boolean }>) {
+function SessionPanelFrame(props: ParentProps<{ newLayout: boolean; raised?: boolean; flush?: boolean }>) {
   return (
     <div
+      data-slot="session-panel"
       classList={{
         "flex-1 min-h-0 flex flex-col": true,
         "bg-v2-background-bg-base": props.newLayout,
         "bg-background-stronger": !props.newLayout,
-        "rounded-[10px] overflow-hidden": props.newLayout,
-        "shadow-[var(--v2-elevation-raised)]": props.newLayout && props.raised,
+        "overflow-hidden": props.newLayout,
+        "rounded-[10px]": props.newLayout && !props.flush,
+        "shadow-[var(--v2-elevation-raised)]": props.newLayout && props.raised && !props.flush,
       }}
     >
       {props.children}
@@ -369,6 +635,7 @@ export default function Page() {
   const terminal = useTerminal()
   const [searchParams, setSearchParams] = useSearchParams<{ prompt?: string }>()
   const location = useLocation()
+  const boardScope = useBoardScope()
   const navigate = useNavigate()
   const { params, sessionKey, workspaceKey, tabs, view } = useSessionLayout()
   const reviewMode = () => view().review.mode() ?? "git"
@@ -533,6 +800,163 @@ export default function Page() {
 
   const info = createMemo(() => (params.id ? sync().session.get(params.id) : undefined))
   const isChildSession = createMemo(() => !!info()?.parentID)
+  const isBoardChildSession = createMemo(() => !!boardScope() && isChildSession())
+
+  const goToSession = (id: string) => {
+    const boardID = boardScope() ?? location.pathname.match(/^\/boards\/([^/]+)(?:\/sessions\/[^/]+)?$/)?.[1]
+    navigate(
+      boardID
+        ? `/boards/${boardID}/sessions/${encodeURIComponent(id)}`
+        : params.serverKey
+          ? sessionHref(requireServerKey(params.serverKey), id)
+          : legacySessionHref(sdk().directory, id),
+    )
+  }
+
+  /**
+   * The tree's SHAPE, fetched once instead of inferred from what happens to be
+   * cached.
+   *
+   * A dispatch is only recorded in its DISPATCHER's transcript, and nothing
+   * loads every descendant's transcript, so a cold page load drew a vp that had
+   * launched four agents as a LEAF - no toggle, no children, nothing to say it
+   * was hiding anything. An unfiltered session list answers it for every depth
+   * at once: those records carry `parentID` and no messages, so this is one
+   * request rather than one per node, and the query key is the directory so the
+   * four panes of a split share the single response.
+   */
+  const treeSessionsQuery = createQuery(() => ({
+    queryKey: ["subagent-tree-sessions", serverSDK().scope, sdk().directory] as const,
+    enabled: !!params.id,
+    queryFn: () =>
+      listAllSessions(sdk().api.session, { directory: sdk().directory, order: "desc" }).catch(() => [] as Session[]),
+    staleTime: 30_000,
+  }))
+
+  const treeSessions = createMemo(() => {
+    const known = serverSync().session.data.info
+    const fetched = treeSessionsQuery.data
+    if (!fetched?.length) return known
+    const merged: Record<string, Session | undefined> = { ...known }
+    // The store wins wherever it has an answer: it is kept current by
+    // session.created/updated events, while the list is a snapshot of whenever
+    // it was fetched. This only fills holes.
+    for (const session of fetched) if (!merged[session.id]) merged[session.id] = session
+    return merged
+  })
+
+  /**
+   * The roster always belongs to the ROOT of the tree, not the immediate
+   * parent. A doer dispatched by a vp still wants the whole chief's roster
+   * behind it, so that backing out lands on the session you actually started
+   * from rather than one rung up.
+   *
+   * Walked here rather than read off `lineage`, because the walk needs the same
+   * records the tree is built from - one source, one answer - and the seen-set
+   * makes a malformed parent chain terminate instead of hanging.
+   */
+  const rosterSessionID = createMemo(() => {
+    const start = params.id
+    if (!start) return undefined
+    const sessions = treeSessions()
+    const seen = new Set<string>()
+    let current = start
+    while (!seen.has(current)) {
+      seen.add(current)
+      const parent = sessions[current]?.parentID
+      if (!parent) return current
+      current = parent
+    }
+    return current
+  })
+
+  // serverSync, not sync: the directory-scoped store exposes only the session
+  // accessors, and the raw message/part/permission caches live on the server one.
+  const blockedSessions = createMemo(() => {
+    const data = serverSync().session.data
+    const blocked = new Set<string>()
+    for (const [id, list] of Object.entries(data.permission)) if (list?.length) blocked.add(id)
+    for (const [id, list] of Object.entries(data.question)) if (list?.length) blocked.add(id)
+    return blocked
+  })
+
+  const workingSessions = createMemo(() => {
+    const status = serverSync().session.data.session_status
+    const working = new Set<string>()
+    for (const id of Object.keys(status)) if ((status[id]?.type ?? "idle") !== "idle") working.add(id)
+    return working
+  })
+
+  /**
+   * Dispatch detail, keyed by the child session it created.
+   *
+   * A task part lives in its DISPATCHER's transcript, so a nested subagent's
+   * model and prompt come from its parent's messages, not its own. Sweeping
+   * every loaded transcript collects whatever detail is already cached at any
+   * depth; the tree's SHAPE does not depend on this and renders regardless.
+   */
+  const dispatches = createMemo(() => {
+    const data = serverSync().session.data
+    const blocked = blockedSessions()
+    const found = new Map<string, Subagent>()
+    for (const sessionID of Object.keys(data.message)) {
+      for (const item of collectSubagents({ messages: data.message[sessionID], parts: data.part, blocked })) {
+        if (item.sessionID) found.set(item.sessionID, item)
+      }
+    }
+    return found
+  })
+
+  const subagentTree = createMemo(() =>
+    buildSubagentTree({
+      rootID: rosterSessionID(),
+      sessions: treeSessions(),
+      dispatches: dispatches(),
+      blocked: blockedSessions(),
+      working: workingSessions(),
+    }),
+  )
+
+  /*
+   * A Board child keeps the root roster visible so selecting a reviewer
+   * replaces the grid without losing sibling navigation. Outside Boards, a
+   * child keeps the narrower "what did this session dispatch" view so a nested
+   * dispatcher can still drill down into its own work.
+   */
+  const railNodes = createMemo(() => {
+    if (isBoardChildSession()) return subagentTree()
+    return isChildSession() ? subtreeOf(subagentTree(), params.id) : subagentTree()
+  })
+
+  const subagentChain = createMemo(() => ancestryOf(subagentTree(), params.id))
+  const subagentSiblings = createMemo(() => siblingsOf(subagentTree(), params.id))
+  const subagentDispatcher = createMemo(() => dispatcherOf(subagentTree(), params.id))
+
+  const rootTitle = createMemo(() => {
+    const id = rosterSessionID()
+    if (!id || id === params.id) return ""
+    return sync().session.get(id)?.title ?? ""
+  })
+
+  /*
+   * Per session view, never persisted and never shared. A split window holds
+   * four of these, and opening the roster in the pane you are reading must not
+   * open it in the other three - the same mistake the quick bar's visibility
+   * made when it lived in a global store.
+  */
+  const [railOpen, setRailOpen] = createSignal(false)
+  createEffect(
+    on(isBoardChildSession, (child, previous) => {
+      if (child && !previous) setRailOpen(true)
+    }),
+  )
+  const [collapsedBranches, setCollapsedBranches] = createSignal<ReadonlySet<string>>(new Set())
+  const toggleBranch = (sessionID: string) =>
+    setCollapsedBranches((current) => {
+      const next = new Set(current)
+      if (!next.delete(sessionID)) next.add(sessionID)
+      return next
+    })
   const canReview = createMemo(() => !!sync().project)
   const reviewTab = createMemo(() => isDesktop())
   const tabState = createSessionTabs({
@@ -665,7 +1089,7 @@ export default function Page() {
     list.push("turn")
     return list
   })
-  const mobileChanges = createMemo(() => !isDesktop() && store.mobileTab === "changes")
+  const mobileChanges = createMemo(() => !boardScope() && !isDesktop() && store.mobileTab === "changes")
   const wantsReview = createMemo(() =>
     isDesktop()
       ? desktopFileTreeOpen() ||
@@ -2061,7 +2485,25 @@ export default function Page() {
   const sessionPanelContent = () => (
     <>
       {sessionSync() ?? ""}
-      <Show when={!isDesktop() && !!params.id && settings.general.newLayoutDesigns() && !mobileTabsBottom()}>
+      {/*
+        Topmost in the panel on purpose. Drilling into a subagent used to swap
+        the transcript with no signal anywhere - the tab bar still lit the
+        parent, because titlebar.tsx folds a child route onto its parent's tab.
+        This is the thing that says where you are, so it goes where you look.
+      */}
+      <Show when={isChildSession()}>
+        <SubagentBreadcrumb
+          rootTitle={rootTitle()}
+          chain={subagentChain()}
+          fallbackTitle={info()?.title ?? ""}
+          onSelect={goToSession}
+          onRoot={() => {
+            const id = rosterSessionID()
+            if (id && id !== params.id) goToSession(id)
+          }}
+        />
+      </Show>
+      <Show when={!boardScope() && !isDesktop() && !!params.id && settings.general.newLayoutDesigns() && !mobileTabsBottom()}>
         {mobileTabs(true)}
       </Show>
       <div class="flex-1 min-h-0 overflow-hidden">
@@ -2128,7 +2570,46 @@ export default function Page() {
         </Switch>
       </div>
 
-      <Show when={(params.id || !newSessionDesign()) && !mobileChanges()}>
+      {/*
+        The roster, docked above the composer it belongs to - and above the
+        subagent footer when this session is itself a subagent, which is what
+        gives a dispatcher somewhere to go DOWN to. It renders nothing at all
+        for a leaf, so no empty strip appears under a doer.
+      */}
+      <Show when={(!boardScope() || isChildSession()) && !mobileChanges()}>
+        <SubagentRail
+          nodes={railNodes()}
+          open={railOpen()}
+          onToggle={() => setRailOpen((value) => !value)}
+          collapsed={collapsedBranches()}
+          onToggleBranch={toggleBranch}
+          onSelect={goToSession}
+          activeSessionID={params.id}
+        />
+      </Show>
+
+      {/*
+        A subagent transcript is a finished record of work someone else did, so
+        there is nothing to send it. The composer region is REPLACED rather than
+        disabled: the old view mounted it and only gated the behaviours behind
+        it, which left New session and Open session rendering live over a
+        control that did nothing.
+      */}
+      <Show when={isChildSession() && !mobileChanges()}>
+        <SubagentFooter
+          rootTitle={rootTitle()}
+          dispatcher={subagentDispatcher()}
+          siblings={subagentSiblings()}
+          activeSessionID={params.id}
+          onSelect={goToSession}
+          onRoot={() => {
+            const id = rosterSessionID()
+            if (id && id !== params.id) goToSession(id)
+          }}
+        />
+      </Show>
+
+      <Show when={(params.id || !newSessionDesign()) && !mobileChanges() && !isChildSession()}>
         {(_) => {
           const controller = createSessionComposerRegionController({
             state: composer,
@@ -2163,8 +2644,11 @@ export default function Page() {
             openParent: () => {
               const id = info()?.parentID
               if (!id) return
+              const boardID = boardScope() ?? location.pathname.match(/^\/boards\/([^/]+)(?:\/sessions\/[^/]+)?$/)?.[1]
               navigate(
-                params.serverKey
+                boardID
+                  ? `/boards/${boardID}/sessions/${encodeURIComponent(id)}`
+                  : params.serverKey
                   ? sessionHref(requireServerKey(params.serverKey), id)
                   : legacySessionHref(sdk().directory, id),
               )
@@ -2234,7 +2718,7 @@ export default function Page() {
                         setFollowup("paused", id, true)
                       },
                     })
-                    return <PromptInputV2Composer controller={controller} borderUnderlay />
+                    return <PromptInputV2Composer controller={controller} borderUnderlay quickCompact={Boolean(boardScope())} />
                   }}
                 </Show>
               }
@@ -2242,21 +2726,21 @@ export default function Page() {
           )
         }}
       </Show>
-      <Show when={!!params.id && mobileTabsBottom()}>{mobileTabs(true, true)}</Show>
+      <Show when={!boardScope() && !!params.id && mobileTabsBottom()}>{mobileTabs(true, true)}</Show>
     </>
   )
 
   return (
-    <SessionRouteFrame>
-      <SessionHeader />
+    <SessionRouteFrame board={Boolean(boardScope())}>
+      <Show when={!boardScope()}>
+        <SessionHeader />
+      </Show>
       <div
         ref={panelRow}
         class="flex-1 min-h-0 flex flex-col md:flex-row"
-        classList={{
-          "gap-2 p-2": settings.general.newLayoutDesigns(),
-        }}
+        classList={{ "p-0": settings.general.newLayoutDesigns() }}
       >
-        <Show when={!isDesktop() && !!params.id && !settings.general.newLayoutDesigns()}>{mobileTabs()}</Show>
+        <Show when={!boardScope() && !isDesktop() && !!params.id && !settings.general.newLayoutDesigns()}>{mobileTabs()}</Show>
 
         <div
           classList={{
@@ -2271,7 +2755,7 @@ export default function Page() {
           {settings.general.newLayoutDesigns() ? (
             <Show when={sessionPanelKey()} keyed>
               {(_) => (
-                <SessionPanelFrame newLayout raised={!!params.id}>
+                <SessionPanelFrame newLayout raised={!!params.id} flush={Boolean(boardScope())}>
                   <ErrorBoundary fallback={sessionErrorFallback}>{sessionPanelContent()}</ErrorBoundary>
                 </SessionPanelFrame>
               )}

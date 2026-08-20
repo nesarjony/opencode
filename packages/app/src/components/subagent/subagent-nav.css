@@ -1,0 +1,202 @@
+/*
+ * Tinted with the agent's own colour rather than neutral chrome. Neutral was
+ * the bug: a drill-in that looks like the session it replaced gives you nothing
+ * to notice, and "did the view change or did I misread it" is exactly the
+ * question this strip exists to answer before you read a word.
+ */
+[data-slot="subagent-breadcrumb"] {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--v2-border-border-base);
+  border-inline-start: 3px solid var(--subagent-tone);
+  background-color: var(--v2-background-bg-subtle);
+  color: var(--v2-text-text-muted);
+}
+
+/* Rotated to point back the way you came; the set has no left chevron. */
+[data-slot="subagent-breadcrumb-caret"] {
+  display: flex;
+  transform: rotate(90deg);
+}
+
+/*
+ * Every ancestor is a crumb. They shrink together rather than the first one
+ * eating the width, so a chief › vp › doer chain stays readable at three levels
+ * instead of showing one full title and two ellipses.
+ */
+[data-slot="subagent-crumb"] {
+  min-width: 0;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-slot="subagent-breadcrumb-sep"] {
+  flex-shrink: 0;
+  opacity: 0.5;
+}
+
+[data-slot="subagent-breadcrumb-agent"] {
+  flex-shrink: 0;
+  color: var(--subagent-tone);
+}
+
+[data-slot="subagent-breadcrumb-meta"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-slot="subagent-breadcrumb-model"] {
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-slot="subagent-breadcrumb-elapsed"] {
+  min-width: 6ch;
+  text-align: end;
+}
+
+/*
+ * Occupies the composer's slot. Same height class, so drilling in and backing
+ * out does not shift the transcript up and down under the reader.
+ */
+[data-slot="subagent-footer"] {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--v2-border-border-base);
+  background-color: var(--v2-background-bg-base);
+}
+
+[data-slot="subagent-footer-up"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/*
+ * "Back to <title>" carries a session title, and a title is arbitrary text -
+ * "Judge acl L3 (arch + prd)" is a normal one. Left uncapped the label wrapped
+ * onto a second line and pushed the footer taller than the composer it stands
+ * in for, so backing out of a subagent shifted the whole transcript. The full
+ * title stays available on hover via the title attribute.
+ */
+[data-slot="subagent-footer-back"] {
+  min-width: 0;
+  max-width: 26ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-slot="subagent-footer-dispatcher"] {
+  min-width: 0;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Points up, at the session that dispatched this one. */
+[data-slot="subagent-footer-up-caret"] {
+  display: flex;
+  transform: rotate(180deg);
+}
+
+[data-slot="subagent-footer-walk"] {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+[data-slot="subagent-footer-count"] {
+  min-width: 5ch;
+  text-align: center;
+  color: var(--v2-text-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Sized here rather than left at the icon button's own 20px. These two sit
+ * side by side with 2px between them and they move you to a DIFFERENT session,
+ * so a mis-tap is not a cosmetic error - it is landing in the wrong agent's
+ * transcript and having to find your way back.
+ */
+[data-slot="subagent-walk-prev"],
+[data-slot="subagent-walk-next"] {
+  min-width: 28px;
+  min-height: 28px;
+}
+
+[data-slot="subagent-walk-prev"] {
+  transform: rotate(90deg);
+}
+
+[data-slot="subagent-walk-next"] {
+  transform: rotate(-90deg);
+}
+
+@media (pointer: coarse) {
+  [data-slot="subagent-breadcrumb"] {
+    min-height: 40px;
+  }
+
+  [data-slot="subagent-footer"] {
+    min-height: 52px;
+  }
+
+  [data-slot="subagent-walk-prev"],
+  [data-slot="subagent-walk-next"] {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  [data-slot="subagent-crumb"] {
+    min-height: 32px;
+  }
+}
+
+/*
+ * Narrow: the chain scrolls sideways rather than truncating to nothing. Which
+ * agent dispatched this one is the question the breadcrumb exists to answer, so
+ * dropping the middle of the chain would remove the answer to keep the frame.
+ */
+@media (max-width: 560px) {
+  [data-slot="subagent-breadcrumb"] {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  [data-slot="subagent-breadcrumb"]::-webkit-scrollbar {
+    display: none;
+  }
+
+  [data-slot="subagent-crumb"] {
+    max-width: 10ch;
+  }
+
+  [data-slot="subagent-breadcrumb-model"] {
+    max-width: 12ch;
+  }
+
+  [data-slot="subagent-footer-back"] {
+    max-width: 14ch;
+  }
+}

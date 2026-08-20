@@ -142,9 +142,31 @@
     display: none;
   }
 
+  /*
+   * No title left to sit beside, so close moves onto the avatar - which is the
+   * whole tab at this width.
+   */
   [data-slot="tab-close"] {
     right: auto;
     left: 50%;
     transform: translateX(-50%);
+  }
+
+  /*
+   * ...and that makes every tab but the current one a trap. Close is revealed
+   * by hovering the tab, hovering is what you do on the way to clicking it, and
+   * it is now dead centre - so "switch to that tab" lands on Close and the tab
+   * you were reaching for disappears instead. Touch is worse: hover-reveal
+   * gives up and shows the button permanently, so a phone renders a row of
+   * identical close buttons. Three tabs at 390px is enough to get here.
+   *
+   * A tab this small can carry one action, so it carries the one it exists for.
+   * The active tab is the exception because switching to it is a no-op, so
+   * there the whole tab can be Close at no cost - and closing any other tab
+   * becomes select-then-close rather than one click that destroys the wrong
+   * one. Middle-click still closes any tab outright.
+   */
+  [data-titlebar-tab]:not([data-active="true"]) [data-slot="tab-close"] {
+    display: none;
   }
 }

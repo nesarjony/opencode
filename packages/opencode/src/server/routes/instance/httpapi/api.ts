@@ -31,6 +31,7 @@ import { SessionLocationMiddleware } from "@opencode-ai/server/middleware/sessio
 import { GlobalApi } from "./groups/global"
 import { Authorization } from "./middleware/authorization"
 import { SchemaErrorMiddleware } from "./middleware/schema-error"
+import { BoardApi } from "./groups/board"
 
 const EventSchema = Schema.Union([
   ...EventManifest.Latest.values()
@@ -59,6 +60,7 @@ export const RootHttpApi = HttpApi.make("opencode-root")
   .middleware(Authorization)
 
 export const InstanceHttpApi = HttpApi.make("opencode-instance")
+  .addHttpApi(BoardApi)
   .addHttpApi(ConfigApi)
   .addHttpApi(ExperimentalApi)
   .addHttpApi(FileApi)

@@ -263,6 +263,32 @@ export const FileStatus = Schema.Struct({
 }).annotate({ identifier: "VcsFileStatus" })
 export type FileStatus = Schema.Schema.Type<typeof FileStatus>
 
+export const Commit = Schema.Struct({
+  hash: Schema.String,
+  parents: Schema.Array(Schema.String),
+  refs: Schema.Array(Schema.String),
+  author: Schema.String,
+  email: Schema.String,
+  date: Schema.String,
+  subject: Schema.String,
+  body: Schema.String,
+}).annotate({ identifier: "VcsCommit" })
+export type Commit = Schema.Schema.Type<typeof Commit>
+
+export const History = Schema.Struct({
+  items: Schema.Array(Commit),
+  offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  limit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  hasMore: Schema.Boolean,
+}).annotate({ identifier: "VcsHistory" })
+export type History = Schema.Schema.Type<typeof History>
+
+export const CommitPatch = Schema.Struct({
+  patch: Schema.String,
+  truncated: Schema.Boolean,
+}).annotate({ identifier: "VcsCommitPatch" })
+export type CommitPatch = Schema.Schema.Type<typeof CommitPatch>
+
 export const ApplyInput = Schema.Struct({
   patch: Schema.String,
 })
@@ -284,6 +310,8 @@ export interface Interface {
   readonly defaultBranch: () => Effect.Effect<string | undefined>
   readonly status: () => Effect.Effect<FileStatus[]>
   readonly diff: (mode: Mode, options?: DiffOptions) => Effect.Effect<FileDiff[]>
+  readonly history: (options: { limit: number; offset?: number }) => Effect.Effect<History>
+  readonly commitPatch: (input: { commit: string; parent?: string; context?: number }) => Effect.Effect<CommitPatch>
   readonly diffRaw: () => Effect.Effect<string>
   readonly apply: (input: ApplyInput) => Effect.Effect<ApplyResult, PatchApplyError>
 }
@@ -383,6 +411,35 @@ const layer: Layer.Layer<Service, never, Git.Service | EventV2Bridge.Service> = 
         const ref = yield* git.mergeBase(ctx.directory, value.root.ref)
         if (!ref) return []
         return yield* diffAgainstRef(git, ctx.directory, ref, options)
+      }),
+      history: Effect.fn("Vcs.history")(function* (options: { limit: number; offset?: number }) {
+        const ctx = yield* InstanceState.context
+        const limit = Math.max(1, Math.min(100, options.limit))
+        const offset = Math.max(0, options.offset ?? 0)
+        if (ctx.project.vcs !== "git") return { items: [], offset, limit, hasMore: false }
+        // Fetch one extra record so the client can paginate without a costly
+        // total-count walk across large repositories.
+        const values = yield* git.log(ctx.directory, { limit: limit + 1, offset })
+        return {
+          items: values.slice(0, limit),
+          offset,
+          limit,
+          hasMore: values.length > limit,
+        } satisfies History
+      }),
+      commitPatch: Effect.fn("Vcs.commitPatch")(function* (input: { commit: string; parent?: string; context?: number }) {
+        const ctx = yield* InstanceState.context
+        if (ctx.project.vcs !== "git") return { patch: "", truncated: false }
+        // Refs arrive from the history API; keep the endpoint read-only and
+        // reject values that could be parsed as an option by git.
+        const valid = (value: string | undefined) => !value || /^[0-9a-f]{7,64}$/i.test(value)
+        if (!valid(input.commit) || !valid(input.parent)) return { patch: "", truncated: false }
+        const context = Math.max(0, Math.min(100, input.context ?? 3))
+        const patch = yield* git.commitPatch(ctx.directory, input.commit, input.parent, {
+          context,
+          maxOutputBytes: MAX_TOTAL_PATCH_BYTES,
+        })
+        return { patch: patch.text, truncated: patch.truncated } satisfies CommitPatch
       }),
       diffRaw: Effect.fn("Vcs.diffRaw")(function* () {
         const ctx = yield* InstanceState.context

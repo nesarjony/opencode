@@ -2,6 +2,7 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { AppProcess } from "@opencode-ai/core/process"
 import { Effect, Layer, Context, Stream } from "effect"
 import { ChildProcess } from "effect/unstable/process"
+import { parseLog, type Commit } from "./log"
 
 const cfg = [
   "--no-optional-locks",
@@ -57,6 +58,13 @@ export interface PatchOptions {
   readonly maxOutputBytes?: number
 }
 
+export type { Commit } from "./log"
+
+export interface LogOptions {
+  readonly limit: number
+  readonly offset?: number
+}
+
 export interface Result {
   readonly exitCode: number
   readonly text: () => string
@@ -87,6 +95,8 @@ export interface Interface {
   readonly patchAll: (cwd: string, ref: string, options?: PatchOptions) => Effect.Effect<Patch>
   readonly patchUntracked: (cwd: string, file: string, options?: PatchOptions) => Effect.Effect<Patch>
   readonly statUntracked: (cwd: string, file: string) => Effect.Effect<Stat | undefined>
+  readonly log: (cwd: string, options: LogOptions) => Effect.Effect<Commit[]>
+  readonly commitPatch: (cwd: string, commit: string, parent?: string, options?: PatchOptions) => Effect.Effect<Patch>
   readonly applyPatch: (cwd: string, patch: string) => Effect.Effect<Result>
 }
 
@@ -319,6 +329,56 @@ const layer = Layer.effect(
       } satisfies Stat
     })
 
+    const log = Effect.fn("Git.log")(function* (cwd: string, options: LogOptions) {
+      // Record and field separators make this robust against newlines and pipes
+      // inside commit messages. Native git remains the single source of truth.
+      const result = yield* run(
+        [
+          "log",
+          // A study surface belongs to the checked-out workspace, not an
+          // arbitrary union of every ref in the repository. Supplying HEAD
+          // also keeps detached-worktree history available.
+          "HEAD",
+          "--topo-order",
+          "--decorate=short",
+          "--date=iso-strict",
+          `--max-count=${Math.max(1, Math.min(100, options.limit))}`,
+          `--skip=${Math.max(0, options.offset ?? 0)}`,
+          "--format=%H%x1f%P%x1f%D%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%b%x1e",
+        ],
+        { cwd, maxOutputBytes: 2_000_000 },
+      )
+      if (result.exitCode !== 0) return []
+      return parseLog(result.text())
+    })
+
+    const commitPatch = Effect.fn("Git.commitPatch")(function* (
+      cwd: string,
+      commit: string,
+      parent?: string,
+      options?: PatchOptions,
+    ) {
+      const range = parent ? [parent, commit] : [commit]
+      const result = yield* run(
+        [
+          parent ? "diff" : "show",
+          "--format=",
+          "--patch",
+          "--no-ext-diff",
+          "--no-renames",
+          `--unified=${options?.context ?? 3}`,
+          ...range,
+          "--",
+          ".",
+        ],
+        { cwd, maxOutputBytes: options?.maxOutputBytes },
+      )
+      // AppProcess deliberately preserves the captured prefix when it hits a
+      // size limit. Return that prefix with an explicit signal instead of
+      // presenting an empty diff that looks like "no changes".
+      return { text: result.text(), truncated: result.truncated } satisfies Patch
+    })
+
     const applyPatch = Effect.fn("Git.applyPatch")(function* (cwd: string, patch: string) {
       return yield* run(["apply", "-"], { cwd, stdin: stdin(patch) })
     })
@@ -338,6 +398,8 @@ const layer = Layer.effect(
       patchAll,
       patchUntracked,
       statUntracked,
+      log,
+      commitPatch,
       applyPatch,
     })
   }),

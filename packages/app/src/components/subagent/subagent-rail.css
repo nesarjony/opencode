@@ -1,0 +1,371 @@
+/*
+ * Docked directly above the composer, inside the session it belongs to. Not a
+ * sibling of the attention rail, which is window-wide and warning-toned: this
+ * one is neutral chrome for one session's own work, and colouring it like an
+ * alert would make a healthy roster read as a problem.
+ */
+[data-slot="subagent-rail"] {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--v2-border-border-base);
+  background-color: var(--v2-background-bg-subtle);
+  color: var(--v2-text-text-base);
+  /*
+   * A container, not the viewport. This rail lives inside a pane, and a split
+   * window puts four of them side by side in a 1440px browser - sizing rows off
+   * the window would give a 360px pane the layout meant for a full-width one.
+   */
+  container-type: inline-size;
+  container-name: subagent-rail;
+}
+
+[data-slot="subagent-rail-head"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  cursor: pointer;
+  background: none;
+  border: none;
+  color: var(--v2-text-text-muted);
+  text-align: start;
+}
+
+[data-slot="subagent-rail-head"]:hover {
+  color: var(--v2-text-text-base);
+}
+
+[data-slot="subagent-rail-title"] {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+
+/*
+ * The counts are the entire value of the collapsed state: one glance answers
+ * "is anything stopped" without opening anything.
+ */
+[data-slot="subagent-rail-counts"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+[data-slot="subagent-count"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-slot="subagent-dot"] {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--v2-text-text-muted);
+}
+
+[data-slot="subagent-dot"][data-status="running"] {
+  background-color: var(--v2-state-fg-info);
+  /* A pulse is the only thing here that says "still going" without a clock. */
+  animation: subagent-pulse 1.8s ease-in-out infinite;
+}
+
+[data-slot="subagent-dot"][data-status="blocked"] {
+  background-color: var(--v2-state-fg-warning);
+}
+
+[data-slot="subagent-dot"][data-status="error"] {
+  background-color: var(--v2-state-fg-danger);
+}
+
+[data-slot="subagent-dot"][data-status="done"] {
+  background-color: var(--v2-state-fg-success);
+}
+
+@keyframes subagent-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="subagent-dot"][data-status="running"] {
+    animation: none;
+  }
+}
+
+[data-slot="subagent-rail-list"] {
+  display: flex;
+  flex-direction: column;
+  /*
+   * Bounded so a chief with thirty dispatches can never push the conversation
+   * off screen. Past that it scrolls, which is the case where the roster is
+   * being read rather than glanced at.
+   */
+  max-height: 38vh;
+  overflow-y: auto;
+  border-top: 1px solid var(--v2-border-border-base);
+}
+
+[data-slot="subagent-row"] {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  color: inherit;
+  border-inline-start: 2px solid transparent;
+  /* 12px a level, capped by MAX_INDENT in the component. */
+  padding-inline-start: calc(6px + var(--subagent-indent, 0) * 12px);
+}
+
+[data-slot="subagent-row"] + [data-slot="subagent-row"] {
+  border-top: 1px solid var(--v2-border-border-subtle);
+}
+
+[data-slot="subagent-row"]:hover {
+  background-color: var(--v2-background-bg-hover);
+}
+
+/* The row you are currently inside, so the roster doubles as a position marker. */
+[data-slot="subagent-row"][data-active] {
+  background-color: var(--v2-background-bg-selected);
+  border-inline-start-color: var(--subagent-tone);
+}
+
+/*
+ * The connector, drawn as text rather than borders. A pseudo-element ladder
+ * would have to know its siblings' heights to join up, and these rows are two
+ * lines or three depending on whether a model is known.
+ */
+[data-slot="subagent-guide"] {
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding-top: 7px;
+  margin-inline-end: 2px;
+  color: var(--v2-text-text-faint);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+[data-slot="subagent-row-body"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  padding: 6px 4px 6px 2px;
+  cursor: pointer;
+  background: none;
+  border: none;
+  text-align: start;
+  color: inherit;
+}
+
+[data-slot="subagent-row-body"] > [data-slot="subagent-dot"] {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+/*
+ * Rolls a finished dispatcher's branch away. Carries the hidden count so a
+ * collapsed vp still reports the four agents underneath it rather than reading
+ * as a leaf.
+ */
+[data-slot="subagent-branch"] {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 0 8px;
+  cursor: pointer;
+  background: none;
+  border: none;
+  color: var(--v2-text-text-muted);
+}
+
+[data-slot="subagent-branch"]:hover {
+  color: var(--v2-text-text-base);
+}
+
+[data-slot="subagent-branch-count"] {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-slot="subagent-branch-caret"] {
+  display: flex;
+  transition: transform 120ms ease;
+}
+
+[data-slot="subagent-branch-caret"][data-collapsed] {
+  transform: rotate(-90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="subagent-branch-caret"] {
+    transition: none;
+  }
+}
+
+[data-slot="subagent-row-main"] {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+[data-slot="subagent-row-top"] {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+/*
+ * Tinted with the same colour the dispatch's task card carries in the
+ * transcript above, which is what makes a row recognisable at a glance rather
+ * than something to read.
+ */
+[data-slot="subagent-agent"] {
+  flex-shrink: 0;
+  color: var(--subagent-tone);
+}
+
+[data-slot="subagent-desc"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--v2-text-text-base);
+}
+
+[data-slot="subagent-row-meta"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--v2-text-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-slot="subagent-model"] {
+  flex-shrink: 0;
+  max-width: 20ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * Fixed width so a ticking clock cannot shuffle everything after it sideways
+ * once a second.
+ */
+[data-slot="subagent-elapsed"] {
+  flex-shrink: 0;
+  min-width: 6ch;
+  /* End-aligned so the clocks form a column and the model labels above them
+     line up too, rather than each row starting wherever its duration ended. */
+  text-align: end;
+}
+
+[data-slot="subagent-badge"] {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--v2-border-border-base);
+}
+
+[data-slot="subagent-error"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--v2-state-fg-danger);
+}
+
+/*
+ * Wide rail: one line per row instead of two.
+ *
+ * The stacked layout exists because a 360px pane cannot fit an agent, a
+ * description, a model and a clock on one line. Given 640px it can, and
+ * stacking there spends a second line of vertical space to leave most of the
+ * first one empty - which halves how much of the roster fits above the 38vh
+ * cap. The meta moves to the end of the same line, so model and elapsed line up
+ * as a column down the right instead of floating mid-row.
+ */
+@container subagent-rail (min-width: 640px) {
+  [data-slot="subagent-row-main"] {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  [data-slot="subagent-row-top"] {
+    flex: 1;
+  }
+
+  [data-slot="subagent-row-meta"] {
+    flex-shrink: 0;
+    justify-content: flex-end;
+  }
+
+  [data-slot="subagent-row-body"] > [data-slot="subagent-dot"] {
+    align-self: center;
+    margin-top: 0;
+  }
+
+  [data-slot="subagent-guide"] {
+    align-self: center;
+    padding-top: 0;
+  }
+}
+
+/* Touch: rows and the branch toggle become thumb-sized. */
+@media (pointer: coarse) {
+  [data-slot="subagent-rail-head"] {
+    min-height: 38px;
+  }
+
+  [data-slot="subagent-row-body"] {
+    padding-block: 9px;
+  }
+
+  [data-slot="subagent-branch"] {
+    padding-inline: 12px;
+  }
+}
+
+/*
+ * Narrow: indentation halves rather than disappearing. Depth is the point of
+ * the tree, and 6px a level still separates a doer from the vp above it while
+ * costing three characters instead of six.
+ */
+@media (max-width: 480px) {
+  [data-slot="subagent-row"] {
+    padding-inline-start: calc(4px + var(--subagent-indent, 0) * 6px);
+  }
+}
+
+/*
+ * Narrow panes shrink the model label but never drop it. Which model a
+ * dispatch landed on is the whole reason to look at the row - an org that
+ * routes by cost tier can send the same agent to a 1x or a 10x model, and a
+ * roster that hides that at 400px hides it exactly where it is being read on a
+ * phone. The description truncates instead: it is on the line above and its
+ * first few words already say which dispatch this is.
+ */
+@media (max-width: 560px) {
+  [data-slot="subagent-model"] {
+    max-width: 14ch;
+  }
+}
