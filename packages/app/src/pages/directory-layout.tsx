@@ -18,6 +18,7 @@ export function DirectoryDataProvider(
     directory: string | Accessor<string>
     draftID?: string
     server?: Accessor<ServerConnection.Key | undefined>
+    sessionHref?: (sessionID: string) => string
   }>,
 ) {
   const location = useLocation()
@@ -28,6 +29,8 @@ export function DirectoryDataProvider(
   const directory = () => (typeof props.directory === "function" ? props.directory() : props.directory)
   const slug = createMemo(() => base64Encode(directory()))
   const href = (sessionID: string) => {
+    const boardHref = props.sessionHref?.(sessionID)
+    if (boardHref) return boardHref
     const server = props.server?.()
     if (server) return sessionHref(server, sessionID)
     return `/${slug()}/session/${sessionID}`

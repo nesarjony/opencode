@@ -17,6 +17,12 @@ export interface PopoverProps<T extends ValidComponent = "div">
   classList?: ComponentProps<"div">["classList"]
   style?: ComponentProps<"div">["style"]
   portal?: boolean
+  /**
+   * Opening focus, before it lands. Left to Kobalte unless given, which means
+   * the first focusable child - and the header's close button is always first,
+   * so any popover that opens onto a form needs this to reach its own field.
+   */
+  onOpenAutoFocus?: (event: Event) => void
 }
 
 export function Popover<T extends ValidComponent = "div">(props: PopoverProps<T>) {
@@ -36,6 +42,7 @@ export function Popover<T extends ValidComponent = "div">(props: PopoverProps<T>
     "defaultOpen",
     "onOpenChange",
     "modal",
+    "onOpenAutoFocus",
   ])
 
   const [state, setState] = createStore({
@@ -110,6 +117,7 @@ export function Popover<T extends ValidComponent = "div">(props: PopoverProps<T>
         [local.class ?? ""]: !!local.class,
       }}
       style={local.style}
+      onOpenAutoFocus={local.onOpenAutoFocus}
       onCloseAutoFocus={(event: Event) => {
         if (state.dismiss === "outside") event.preventDefault()
         setState("dismiss", null)

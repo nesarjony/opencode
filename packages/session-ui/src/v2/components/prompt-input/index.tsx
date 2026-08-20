@@ -41,6 +41,20 @@ export type PromptInputV2Props = {
   borderUnderlay?: boolean
   class?: string
   modelControl?: JSX.Element
+  /**
+   * Optional row between the editor and the toolbar. A slot rather than a
+   * feature so this component stays agnostic about what is worth one tap - the
+   * app owns that, the same way it already owns `modelControl`.
+   */
+  chips?: JSX.Element
+  /**
+   * Sits in the toolbar and summons `chips`. Separate from `chips` because it
+   * has to stay on screen while the row it opens does not.
+   */
+  quickToggle?: JSX.Element
+  /** Opens the chip picker from the add menu, for when nothing is pinned yet. */
+  pinsLabel?: string
+  onPins?: () => void
   variantControlVisible?: boolean
   attachKeybind?: string[]
   attachShortcut?: string
@@ -110,7 +124,7 @@ export function PromptInputV2(props: PromptInputV2Props) {
       <form
         data-component="prompt-input-v2"
         data-dock-border-underlay={props.borderUnderlay ? "v2" : undefined}
-        class="group/prompt-input relative min-h-[96px] w-full overflow-clip rounded-xl bg-v2-background-bg-base"
+        class="group/prompt-input relative min-h-[72px] w-full overflow-clip rounded-xl bg-v2-background-bg-base"
         classList={{
           "shadow-[var(--v2-elevation-raised)]": !props.borderUnderlay,
           "border border-v2-icon-icon-info border-dashed": state.drag === "active",
@@ -143,7 +157,7 @@ export function PromptInputV2(props: PromptInputV2Props) {
           />
         </Show>
 
-        <div class="relative min-h-[60px]">
+        <div class="relative min-h-[40px]">
           <div
             ref={(element) => {
               editor = element
@@ -160,7 +174,7 @@ export function PromptInputV2(props: PromptInputV2Props) {
             spellcheck={state.mode === "normal"}
             // @ts-expect-error
             autocomplete="off"
-            class="relative z-10 block min-h-[60px] max-h-[180px] w-full overflow-y-auto whitespace-pre-wrap bg-transparent px-4 pt-4 pb-2 text-[13px] font-[440] leading-5 text-v2-text-text-base focus:outline-none empty:before:content-['\200B'] [&_[data-mention=file]]:text-syntax-property [&_[data-mention=agent]]:text-syntax-type [&_[data-mention=reference]]:text-syntax-keyword"
+            class="relative z-10 block min-h-[40px] max-h-[180px] w-full overflow-y-auto whitespace-pre-wrap bg-transparent px-4 pt-3 pb-1 text-[13px] font-[440] leading-5 text-v2-text-text-base focus:outline-none empty:before:content-['\200B'] [&_[data-mention=file]]:text-syntax-property [&_[data-mention=agent]]:text-syntax-type [&_[data-mention=reference]]:text-syntax-keyword"
             classList={{ "font-mono!": state.mode === "shell", "opacity-50": props.disabled }}
             onInput={(event) => {
               const cursor = promptInputV2Cursor(event.currentTarget)
@@ -195,7 +209,9 @@ export function PromptInputV2(props: PromptInputV2Props) {
           </Show>
         </div>
 
-        <div class="flex h-11 items-center px-2">
+        <Show when={state.mode === "normal" && props.chips}>{props.chips}</Show>
+
+        <div class="flex h-9 items-center px-2">
           <div
             class="flex min-w-0 flex-1 items-center gap-1"
             aria-hidden={state.mode === "shell"}
@@ -211,10 +227,12 @@ export function PromptInputV2(props: PromptInputV2Props) {
               commandsLabel={i18n.t("ui.promptInput.commands")}
               contextLabel={i18n.t("ui.promptInput.context")}
               shellLabel={i18n.t("ui.promptInput.shell")}
+              pinsLabel={props.pinsLabel}
               onAttach={props.controller.attach}
               onCommands={props.controller.openCommands}
               onContext={props.controller.openContext}
               onShell={props.controller.openShell}
+              onPins={props.onPins}
             />
             <Show when={view.agent} keyed>
               {(control) => (
@@ -253,6 +271,13 @@ export function PromptInputV2(props: PromptInputV2Props) {
                 </Show>
               )}
             </Show>
+            {/*
+              Last in the row, after the three selectors. Those three describe
+              the turn you are about to take; this one opens a drawer of things
+              to say, which belongs at the end rather than wedged between the
+              add menu and the agent picker.
+            */}
+            {props.quickToggle}
           </div>
           <PromptInputV2SubmitButton
             mode={state.mode}
@@ -476,10 +501,12 @@ export function PromptInputV2AddMenu(props: {
   commandsLabel: string
   contextLabel: string
   shellLabel: string
+  pinsLabel?: string
   onAttach: () => void
   onCommands: () => void
   onContext: () => void
   onShell: () => void
+  onPins?: () => void
 }) {
   return (
     <TooltipV2
@@ -517,6 +544,12 @@ export function PromptInputV2AddMenu(props: {
             <MenuV2.Item onSelect={props.onShell} shortcut="!">
               {props.shellLabel}
             </MenuV2.Item>
+            {/* The only entry point when nothing is pinned yet - the chip row
+                does not render until it has something to show. */}
+            <Show when={props.pinsLabel && props.onPins}>
+              <MenuV2.Separator />
+              <MenuV2.Item onSelect={() => props.onPins?.()}>{props.pinsLabel}</MenuV2.Item>
+            </Show>
           </MenuV2.Content>
         </MenuV2.Portal>
       </MenuV2>

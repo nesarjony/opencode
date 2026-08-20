@@ -1,0 +1,361 @@
+/*
+ * Sits between the editor and the composer toolbar. Two rows is real height
+ * taken from the message area, so every part of this is built to give it back:
+ * a row renders only when it holds something, and the whole thing folds to one
+ * pill.
+ */
+[data-slot="quick-bar"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 6px 2px;
+  min-width: 0;
+}
+
+/*
+ * The gap is wider than the chip gap on purpose: the scroller's edge fade ends
+ * right here, and with only 4px the last half-visible chip appeared to dissolve
+ * into the buttons rather than run out of room behind them.
+ */
+[data-slot="quick-row"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Board panes use one continuous shelf: personal snippets first, then the
+   quieter command affordances after a small divider. */
+[data-slot="quick-bar"][data-layout="compact"] {
+  gap: 0;
+  margin: 0 4px 2px;
+  padding: 3px 5px;
+  border-radius: 7px;
+  background: color-mix(
+    in srgb,
+    var(--v2-background-bg-layer-02) 58%,
+    var(--v2-background-bg-layer-01)
+  );
+}
+
+[data-slot="quick-row"][data-kind="compact"] {
+  gap: 6px;
+}
+
+/* A compact shelf must open on its first action. Chromium's proximity snap can
+   settle a newly mounted overflowing strip on a later chip, so this one is a
+   plain, predictable scroll row. */
+[data-slot="quick-bar"][data-layout="compact"] [data-slot="quick-scroll"] {
+  scroll-snap-type: none;
+}
+
+[data-slot="quick-separator"] {
+  width: 1px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin-inline: 2px;
+  background: var(--v2-border-border-muted);
+}
+
+[data-slot="quick-row"][data-kind="compact"] [data-action="quick-chip"][data-quick-kind="command"] {
+  opacity: 0.72;
+}
+
+/* The tray is the affordance. Individual chips should read as choices within
+   it, not as a row of tiny outlined cards. */
+[data-slot="quick-bar"][data-layout="compact"] [data-action="quick-chip"] {
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+[data-slot="quick-bar"][data-layout="compact"] [data-action="quick-chip"]:not([data-quick-kind]) {
+  background: var(--v2-overlay-simple-overlay-hover) !important;
+}
+
+[data-slot="quick-bar"][data-layout="compact"] [data-action="quick-chip"]:is(:hover, :focus-visible) {
+  background: var(--v2-overlay-simple-overlay-pressed) !important;
+}
+
+[data-slot="quick-row"][data-kind="compact"] [data-action="quick-chip"][data-quick-kind="command"]:hover,
+[data-slot="quick-row"][data-kind="compact"] [data-action="quick-chip"][data-quick-kind="command"]:focus-visible {
+  opacity: 1;
+}
+
+[data-slot="quick-scroller"] {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+
+/*
+ * Scrolls rather than wraps: wrapping would move the composer every time a
+ * snippet is added, and the toolbar below it is a landmark worth keeping still.
+ *
+ * Snapping is proximity, not mandatory - a flick across five chips should keep
+ * its momentum, it just should not stop with a chip cut in half.
+ */
+[data-slot="quick-scroll"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px;
+  padding-block: 1px;
+  /* Lets the last chip clear the fade completely at the end of a swipe. */
+  padding-inline-end: 6px;
+}
+
+[data-slot="quick-scroll"]::-webkit-scrollbar {
+  display: none;
+}
+
+[data-slot="quick-scroll"] > * {
+  flex-shrink: 0;
+  scroll-snap-align: start;
+}
+
+/*
+ * Fades the edge the row continues past, so "there is more over there" is
+ * visible without spending width on a control. Masked rather than overlaid
+ * with a gradient so it works on any background the theme picks.
+ *
+ * Kept short: on a 310px row a 24px fade swallowed most of the chip it was
+ * meant to hint at, which reads as a rendering fault rather than as "keep
+ * swiping".
+ */
+[data-slot="quick-scroller"][data-start] [data-slot="quick-scroll"] {
+  mask-image: linear-gradient(to right, transparent 0, #000 14px);
+}
+
+[data-slot="quick-scroller"][data-end] [data-slot="quick-scroll"] {
+  mask-image: linear-gradient(to left, transparent 0, #000 14px);
+}
+
+[data-slot="quick-scroller"][data-start][data-end] [data-slot="quick-scroll"] {
+  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+}
+
+/*
+ * Floats over the row, so it needs its own surface: sitting directly on the
+ * chips it overlaps, the chevron read as a glyph printed through the label
+ * underneath rather than as a button.
+ */
+[data-slot="quick-scroller-arrow"] {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  z-index: 2;
+  display: flex;
+  border-radius: 999px;
+  background-color: var(--v2-background-bg-base);
+  box-shadow: 0 0 0 1px var(--v2-border-border-base);
+}
+
+[data-slot="quick-scroller-arrow"][data-side="start"] {
+  inset-inline-start: 0;
+}
+
+[data-slot="quick-scroller-arrow"][data-side="end"] {
+  inset-inline-end: 0;
+}
+
+[data-slot="quick-scroller-arrow"][data-side="start"] svg {
+  rotate: 90deg;
+}
+
+[data-slot="quick-scroller-arrow"][data-side="end"] svg {
+  rotate: -90deg;
+}
+
+/*
+ * A finger can swipe; a mouse cannot. On touch these would be two more targets
+ * sitting on top of the chips they are meant to reveal.
+ */
+@media (pointer: coarse) {
+  [data-slot="quick-scroller-arrow"] {
+    display: none;
+  }
+}
+
+[data-slot="quick-actions"] {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/*
+ * The command row is quieter than the snippet row. Both are one tap, but the
+ * one you wrote yourself is the one you reach for mid-thought, so it reads
+ * first and the pinned commands sit under it as a utility strip.
+ */
+[data-slot="quick-row"][data-kind="command"] {
+  opacity: 0.72;
+}
+
+[data-slot="quick-row"][data-kind="command"]:hover,
+[data-slot="quick-row"][data-kind="command"]:focus-within {
+  opacity: 1;
+}
+
+/* Slash commands are literal strings; a mono face stops /new reading as prose. */
+[data-slot="quick-row"] [data-action="quick-chip"][data-mono] {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+[data-slot="quick-chip-trigger"] {
+  display: contents;
+}
+
+[data-slot="quick-chip-emoji"] {
+  margin-inline-end: 3px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/*
+ * A snippet is a phrase, not a paragraph. Long labels truncate so one verbose
+ * chip cannot push the rest of the row off screen.
+ */
+[data-slot="quick-chip-label"] {
+  display: block;
+  max-width: 20ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * Thumbs need a bigger target than a cursor does. Raising the chip height also
+ * widens the gap between two chips, which is what actually stops a mis-tap.
+ */
+@media (pointer: coarse) {
+  [data-slot="quick-scroll"] {
+    gap: 6px;
+  }
+
+  [data-slot="quick-row"] [data-action="quick-chip"] {
+    min-height: 34px;
+    padding-inline: 12px;
+  }
+
+  [data-slot="quick-actions"] [data-action] {
+    min-width: 34px;
+    min-height: 34px;
+  }
+}
+
+/*
+ * Selecting text is not a thing you want here, and on touch it is actively
+ * harmful: a long press would raise the selection handles over the menu the
+ * same press is opening.
+ *
+ * No touch-action here on purpose - the scroll container owns panning, and
+ * pinning the chip to pan-x would fight the long press the context menu needs.
+ */
+[data-slot="quick-row"] [data-action="quick-chip"] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+[data-slot="quick-nudge"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+[data-slot="quick-nudge-text"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+[data-slot="quick-nudge-actions"] {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+/* The editor is anchored over the composer, not over the conversation. */
+[data-slot="quick-editor"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: min(320px, 88vw);
+  max-width: min(420px, 92vw);
+}
+
+[data-slot="quick-editor-row"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/*
+ * Two same-width text boxes side by side read as one field split in half, and
+ * the left one is capped at an emoji's worth of characters - so a title typed
+ * into it stops dead a few letters in with nothing to explain why. Sizing it
+ * to hold exactly one glyph is what says "symbol here, words there".
+ */
+[data-slot="quick-editor-emoji"] {
+  width: 52px;
+  flex-shrink: 0;
+}
+
+[data-slot="quick-editor-emoji"] input {
+  text-align: center;
+}
+
+[data-slot="quick-editor-label"] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* TextInputV2 is a fixed 280px, so both fields overflowed their wrapper and
+   came out the same width no matter what the wrapper asked for. */
+[data-slot="quick-editor-emoji"] > [data-component="text-input-v2"],
+[data-slot="quick-editor-label"] > [data-component="text-input-v2"] {
+  width: 100%;
+}
+
+[data-slot="quick-editor-hint"] {
+  opacity: 0.7;
+}
+
+[data-slot="quick-editor-actions"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+[data-slot="quick-editor-actions"] [data-slot="quick-editor-danger"] {
+  margin-inline-end: auto;
+}
+
+/*
+ * Phones: labels shrink before anything else, because the emoji plus a few
+ * characters is enough to tell two chips apart once you know them - and the
+ * whole point of the row is how many fit in one swipe.
+ */
+@media (max-width: 640px) {
+  [data-slot="quick-chip-label"] {
+    max-width: 14ch;
+  }
+
+  [data-slot="quick-bar"] {
+    padding-inline: 4px;
+  }
+}

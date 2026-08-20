@@ -14,6 +14,7 @@ type DirectoryPickerInput = {
   server: ServerConnection.Any
   title?: string
   multiple?: boolean
+  stack?: boolean
   onSelect: (result: string | string[] | null) => void
 }
 
@@ -36,10 +37,11 @@ export function useDirectoryPicker() {
     const cancel = () => {
       if (!selected) input.onSelect(null)
     }
+    const open = input.stack ? dialog.push : dialog.show
     if (platform.platform === "desktop" && settings.general.newLayoutDesigns()) {
-      dialog.show(() => <DialogSelectDirectoryV2 {...input} onSelect={onSelect} />, cancel)
+      open(() => <DialogSelectDirectoryV2 {...input} onSelect={onSelect} />, cancel)
       return
     }
-    dialog.show(() => <DialogSelectDirectory {...input} onSelect={onSelect} />, cancel)
+    open(() => <DialogSelectDirectory {...input} onSelect={onSelect} />, cancel)
   }
 }

@@ -5,6 +5,7 @@ import { createStore } from "solid-js/store"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createSimpleContext } from "../context/helper"
 import oc2ThemeJson from "./themes/oc-2.json"
+import quietThemeJson from "./themes/quiet.json"
 import { resolveThemeVariant, themeToCss } from "./resolve"
 import { resolveThemeVariantV2, themeV2ToCss } from "./v2/resolve"
 import type { DesktopTheme } from "./types"
@@ -16,6 +17,7 @@ const STORAGE_KEYS = {
   COLOR_SCHEME: "opencode-color-scheme",
   THEME_CSS_LIGHT: "opencode-theme-css-light",
   THEME_CSS_DARK: "opencode-theme-css-dark",
+  QUIET_MIGRATION: "opencode-theme-quiet-v1",
 } as const
 
 const THEME_STYLE_ID = "oc-theme"
@@ -25,15 +27,21 @@ let known: Set<string> | undefined
 
 function getFiles() {
   if (files) return files
-  files = import.meta.glob<{ default: DesktopTheme }>("./themes/*.json")
+  files = import.meta.glob<{ default: DesktopTheme }>([
+    "./themes/*.json",
+    "!./themes/oc-2.json",
+    "!./themes/quiet.json",
+  ])
   return files
 }
 
 function themeIDs() {
   if (ids) return ids
-  ids = Object.keys(getFiles())
-    .map((path) => path.slice("./themes/".length, -".json".length))
-    .sort()
+  ids = [
+    "oc-2",
+    "quiet",
+    ...Object.keys(getFiles()).map((path) => path.slice("./themes/".length, -".json".length)),
+  ].sort()
   return ids
 }
 
@@ -73,6 +81,7 @@ const names: Record<string, string> = {
   orng: "Orng",
   "osaka-jade": "Osaka Jade",
   palenight: "Palenight",
+  quiet: "CloudCLI",
   rosepine: "Rose Pine",
   shadesofpurple: "Shades of Purple",
   solarized: "Solarized",
@@ -177,12 +186,16 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
     defaultTheme?: string
     onThemeApplied?: (theme: DesktopTheme, mode: "light" | "dark", scheme: ColorScheme) => void
   }) => {
-    const themeId = normalize(read(STORAGE_KEYS.THEME_ID) ?? props.defaultTheme) ?? "oc-2"
+    const storedTheme = normalize(read(STORAGE_KEYS.THEME_ID))
+    const themeId = storedTheme === "oc-2" && !read(STORAGE_KEYS.QUIET_MIGRATION)
+      ? "quiet"
+      : storedTheme ?? normalize(props.defaultTheme) ?? "quiet"
     const colorScheme = (read(STORAGE_KEYS.COLOR_SCHEME) as ColorScheme | null) ?? "system"
     const mode = colorScheme === "system" ? getSystemMode() : colorScheme
     const [store, setStore] = createStore({
       themes: {
         "oc-2": oc2Theme,
+        quiet: quietThemeJson as DesktopTheme,
       } as Record<string, DesktopTheme>,
       themeId,
       colorScheme,
@@ -263,12 +276,14 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
       makeEventListener(mediaQuery, "change", onMedia)
 
       const rawTheme = read(STORAGE_KEYS.THEME_ID)
-      const savedTheme = normalize(rawTheme ?? props.defaultTheme) ?? "oc-2"
+      const migratedDefault = normalize(rawTheme) === "oc-2" && !read(STORAGE_KEYS.QUIET_MIGRATION)
+      const savedTheme = migratedDefault ? "quiet" : normalize(rawTheme ?? props.defaultTheme) ?? "quiet"
       const savedScheme = (read(STORAGE_KEYS.COLOR_SCHEME) as ColorScheme | null) ?? "system"
       if (rawTheme && rawTheme !== savedTheme) {
         write(STORAGE_KEYS.THEME_ID, savedTheme)
         clear()
       }
+      if (migratedDefault) write(STORAGE_KEYS.QUIET_MIGRATION, "1")
       if (savedTheme !== store.themeId) setStore("themeId", savedTheme)
       if (savedScheme !== store.colorScheme) setStore("colorScheme", savedScheme)
       setStore("mode", savedScheme === "system" ? getSystemMode() : savedScheme)

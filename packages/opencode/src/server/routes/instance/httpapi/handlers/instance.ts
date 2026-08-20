@@ -54,6 +54,18 @@ export const instanceHandlers = HttpApiBuilder.group(InstanceHttpApi, "instance"
       return yield* vcs.diff(ctx.query.mode, { context: ctx.query.context })
     })
 
+    const getVcsHistory = Effect.fn("InstanceHttpApi.vcsHistory")(function* (ctx: {
+      query: { limit?: number; offset?: number }
+    }) {
+      return yield* vcs.history({ limit: ctx.query.limit ?? 30, offset: ctx.query.offset })
+    })
+
+    const getVcsCommitPatch = Effect.fn("InstanceHttpApi.vcsCommitPatch")(function* (ctx: {
+      query: { commit: string; parent?: string; context?: number }
+    }) {
+      return yield* vcs.commitPatch(ctx.query)
+    })
+
     const getVcsDiffRaw = Effect.fn("InstanceHttpApi.vcsDiffRaw")(function* () {
       return yield* vcs.diffRaw()
     })
@@ -99,6 +111,8 @@ export const instanceHandlers = HttpApiBuilder.group(InstanceHttpApi, "instance"
       .handle("vcs", getVcs)
       .handle("vcsStatus", getVcsStatus)
       .handle("vcsDiff", getVcsDiff)
+      .handle("vcsHistory", getVcsHistory)
+      .handle("vcsCommitPatch", getVcsCommitPatch)
       .handle("vcsDiffRaw", getVcsDiffRaw)
       .handle("vcsApply", applyVcs)
       .handle("command", getCommand)

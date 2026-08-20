@@ -465,6 +465,16 @@ const layer = Layer.effect(
         })
       }
 
+      const lastAssistant = input.messages.findLast(
+        (msg) => msg.info.role === "assistant" && !msg.info.summary && msg.info.finish,
+      )
+      const hasPendingToolCalls =
+        lastAssistant?.parts.some((part) => part.type === "tool" && !part.metadata?.providerExecuted) ?? false
+      const assistantEndedNaturally =
+        lastAssistant?.info.role === "assistant" &&
+        !["tool-calls", "unknown"].includes(lastAssistant.info.finish ?? "") &&
+        !hasPendingToolCalls
+
       if (result === "continue" && input.auto) {
         if (replay) {
           const original = replay.info
@@ -494,7 +504,7 @@ const layer = Layer.effect(
           }
         }
 
-        if (!replay) {
+        if (!replay && !assistantEndedNaturally) {
           const info = yield* provider.getProvider(userMessage.model.providerID)
           if (
             (yield* plugin.trigger(
@@ -553,6 +563,7 @@ const layer = Layer.effect(
       if (result === "continue") {
         yield* events.publish(Event.Compacted, { sessionID: input.sessionID })
       }
+      if (result === "continue" && input.auto && !replay && assistantEndedNaturally) return "stop"
       return result
     })
 

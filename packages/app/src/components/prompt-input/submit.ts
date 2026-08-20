@@ -6,6 +6,7 @@ import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { batch, startTransition, type Accessor } from "solid-js"
 import { useTabs } from "@/context/tabs"
 import { useServerSync, type ServerSync } from "@/context/server-sync"
+import { useServerSDK } from "@/context/server-sdk"
 import { useLanguage } from "@/context/language"
 import { useLayout } from "@/context/layout"
 import { useLocal, type ModelSelection } from "@/context/local"
@@ -236,13 +237,14 @@ export function createPromptSubmit(input: PromptSubmitInput) {
   const sdk = useSDK()
   const sync = useSync()
   const serverSync = useServerSync()
+  const serverSDK = useServerSDK()
   const local = useLocal()
   const permission = usePermission()
   const prompt = input.prompt
   const layout = useLayout()
   const language = useLanguage()
   const params = useParams()
-  const [search] = useSearchParams<{ draftId?: string }>()
+  const [search] = useSearchParams<{ draftId?: string; boardId?: string }>()
   const tabs = useTabs()
   const pendingKey = (sessionID: string) => ScopedKey.from(sdk().scope, sessionID)
 
@@ -415,6 +417,22 @@ export function createPromptSubmit(input: PromptSubmitInput) {
           return undefined
         })
       if (created) {
+        const createdSessionID = created.id
+        const boardID = search.boardId
+        if (boardID) {
+          await serverSDK()
+            .client.board.moveSession({ boardID, sessionID: created.id })
+            .then((result) => {
+              if (result.data) return
+              throw result.error
+            })
+            .catch((err) => {
+              showToast({
+                title: "Session created, but it could not be added to the board",
+                description: errorMessage(err),
+              })
+            })
+        }
         seed(sessionDirectory, created)
         session = created
         await startTransition(() => {
@@ -427,8 +445,12 @@ export function createPromptSubmit(input: PromptSubmitInput) {
           })
           layout.handoff.setTabs(base64Encode(sessionDirectory), session.id)
           const draftID = search.draftId
-          if (draftID) tabs.promoteDraft(draftID, { server: tabs.draft(draftID).server, sessionId: session.id })
-          else navigate(`/${base64Encode(sessionDirectory)}/session/${session.id}`)
+          if (draftID) {
+            tabs.promoteDraft(draftID, { server: tabs.draft(draftID).server, sessionId: session.id })
+            if (boardID) queueMicrotask(() => navigate(`/boards/${encodeURIComponent(boardID)}/sessions/${createdSessionID}`))
+          } else if (boardID) {
+            navigate(`/boards/${encodeURIComponent(boardID)}/sessions/${session.id}`)
+          } else navigate(`/${base64Encode(sessionDirectory)}/session/${session.id}`)
           submission.retarget(prompt.capture({ dir: base64Encode(sessionDirectory), id: session.id }))
         })
       }

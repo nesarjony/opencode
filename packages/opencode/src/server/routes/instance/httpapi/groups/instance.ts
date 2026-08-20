@@ -26,7 +26,20 @@ const PathInfo = Schema.Struct({
 export const VcsDiffQuery = Schema.Struct({
   ...WorkspaceRoutingQueryFields,
   mode: Vcs.Mode,
-  context: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+  context: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 100 }))),
+})
+
+export const VcsHistoryQuery = Schema.Struct({
+  ...WorkspaceRoutingQueryFields,
+  limit: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 100 }))),
+  offset: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+})
+
+export const VcsCommitPatchQuery = Schema.Struct({
+  ...WorkspaceRoutingQueryFields,
+  commit: Schema.String,
+  parent: Schema.optional(Schema.String),
+  context: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 100 }))),
 })
 
 export class ApiVcsApplyError extends Schema.ErrorClass<ApiVcsApplyError>("VcsApplyError")(
@@ -46,6 +59,8 @@ export const InstancePaths = {
   vcs: "/vcs",
   vcsStatus: "/vcs/status",
   vcsDiff: "/vcs/diff",
+  vcsHistory: "/vcs/history",
+  vcsCommitPatch: "/vcs/commit-patch",
   vcsDiffRaw: "/vcs/diff/raw",
   vcsApply: "/vcs/apply",
   command: "/command",
@@ -109,6 +124,26 @@ export const InstanceApi = HttpApi.make("instance")
             identifier: "vcs.diff",
             summary: "Get VCS diff",
             description: "Retrieve the current git diff for the working tree or against the default branch.",
+          }),
+        ),
+        HttpApiEndpoint.get("vcsHistory", InstancePaths.vcsHistory, {
+          query: VcsHistoryQuery,
+          success: described(Vcs.History, "VCS history"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "vcs.history",
+            summary: "List Git commits",
+            description: "List repository commits in graph order for commit-by-commit study.",
+          }),
+        ),
+        HttpApiEndpoint.get("vcsCommitPatch", InstancePaths.vcsCommitPatch, {
+          query: VcsCommitPatchQuery,
+          success: described(Vcs.CommitPatch, "VCS commit patch"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "vcs.commit.patch",
+            summary: "Get a commit patch",
+            description: "Retrieve a commit diff against its selected parent.",
           }),
         ),
         HttpApiEndpoint.get("vcsDiffRaw", InstancePaths.vcsDiffRaw, {

@@ -10,6 +10,53 @@
   font-style: normal;
 }
 
+.git-study-diff-add {
+  color: var(--v2-state-fg-success);
+  border-left-color: color-mix(in srgb, var(--v2-state-fg-success) 52%, transparent);
+  background: color-mix(in srgb, var(--v2-state-bg-success) 62%, transparent);
+}
+
+.git-study-diff-delete {
+  color: var(--v2-state-fg-danger);
+  border-left-color: color-mix(in srgb, var(--v2-state-fg-danger) 52%, transparent);
+  background: color-mix(in srgb, var(--v2-state-bg-danger) 62%, transparent);
+}
+
+.git-study-diff-hunk {
+  color: var(--v2-state-fg-info);
+  border-left-color: color-mix(in srgb, var(--v2-state-fg-info) 52%, transparent);
+  background: color-mix(in srgb, var(--v2-state-bg-info) 62%, transparent);
+}
+
+/* Commit study uses restrained, touch-friendly scroll affordances. Native
+   desktop scrollbars consume too much of a split mobile review pane. */
+.git-study-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--v2-text-text-faint) 45%, transparent) transparent;
+}
+
+.git-study-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.git-study-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.git-study-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v2-text-text-faint) 45%, transparent);
+}
+
+.git-study-scroll-hidden {
+  scrollbar-width: none;
+}
+
+.git-study-scroll-hidden::-webkit-scrollbar {
+  display: none;
+}
+
 @font-face {
   font-family: "Inter";
   src: url("/assets/Inter.ttf") format("truetype");
@@ -25,6 +72,68 @@
 }
 
 @layer components {
+  /* Board sessions are a reading surface. Keep their transcript calm and move
+     secondary session machinery behind the existing detail controls. */
+  .board-session-canvas [data-session-title] {
+    padding-bottom: 0.5rem;
+  }
+
+  .board-session-canvas [data-session-title] button:has([data-component="progress-circle-v2"]) {
+    display: none !important;
+  }
+
+  .board-session-canvas [data-slot="session-title-parent"],
+  .board-session-canvas [data-slot="session-title-separator"] {
+    display: none !important;
+  }
+
+  .board-session-canvas [data-slot="session-turn-message-container"] {
+    max-width: 52rem;
+    margin-inline: auto;
+  }
+
+  .board-session-canvas [data-component="tool-part-wrapper"] {
+    opacity: 0.82;
+  }
+
+  .board-session-canvas [data-component="tool-part-wrapper"] [data-slot="collapsible-trigger"] {
+    min-height: 1.75rem;
+  }
+
+  /* Four panes share one screen. The composer keeps its full behaviour, but
+     trims empty vertical chrome so the transcript remains the primary thing. */
+  @media (min-width: 768px) {
+    .board-session-canvas form[data-component="prompt-input-v2"] {
+      min-height: 4.25rem !important;
+      border-radius: 0.625rem;
+    }
+
+    .board-session-canvas form[data-component="prompt-input-v2"] > div:first-child,
+    .board-session-canvas [data-component="prompt-input"] {
+      min-height: 2.25rem !important;
+    }
+
+    .board-session-canvas [data-component="prompt-input"] {
+      max-height: 8rem !important;
+      padding: 0.5rem 0.75rem 0.125rem !important;
+    }
+
+    .board-session-canvas form[data-component="prompt-input-v2"] > div:last-child {
+      height: 2rem !important;
+      padding-inline: 0.375rem !important;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .board-session-canvas [data-session-title] {
+      padding-inline: 0.75rem;
+    }
+
+    .board-session-canvas [data-slot="session-turn-message-container"] {
+      padding-inline: 1rem;
+    }
+  }
+
   [data-component="getting-started"] {
     container-type: inline-size;
     container-name: getting-started;

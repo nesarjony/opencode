@@ -1,0 +1,145 @@
+/*
+ * Sits between the titlebar and the grid, and only when something is actually
+ * waiting - an always-present strip would spend message space on an empty list,
+ * which is the opposite of why the split view exists.
+ */
+[data-slot="attention-rail"] {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--v2-state-border-warning);
+  background-color: var(--v2-state-bg-warning);
+  color: var(--v2-state-fg-warning);
+}
+
+[data-slot="attention-rail-row"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px;
+}
+
+[data-slot="attention-rail-list"] {
+  display: flex;
+  flex-direction: column;
+  /*
+   * Bounded so a long queue can never push the conversation off screen; past
+   * that it scrolls, which is the one case where the rail is being read rather
+   * than glanced at.
+   */
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+[data-slot="attention-rail-list"] [data-slot="attention-rail-row"] + [data-slot="attention-rail-row"] {
+  border-top: 1px solid var(--v2-state-border-warning);
+}
+
+[data-slot="attention-rail-head"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  position: sticky;
+  top: 0;
+  background-color: var(--v2-state-bg-warning);
+  border-bottom: 1px solid var(--v2-state-border-warning);
+}
+
+[data-slot="attention-rail-title"] {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+}
+
+[data-slot="attention-rail-controls"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+[data-slot="attention-rail-count"] {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/*
+ * The row body is one big target: on a phone the useful gesture is "take me
+ * there", and it should not require finding a link inside the text.
+ */
+[data-slot="attention-row-body"] {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  padding: 4px 0;
+  text-align: start;
+  cursor: pointer;
+  background: none;
+  border: none;
+  color: inherit;
+}
+
+[data-slot="attention-row-icon"] {
+  align-self: center;
+  flex-shrink: 0;
+  display: flex;
+}
+
+[data-slot="attention-row-icon"][data-kind="retry"] {
+  color: var(--v2-state-fg-danger);
+}
+
+[data-slot="attention-row-title"] {
+  flex-shrink: 0;
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-slot="attention-row-tool"] {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--v2-state-border-warning);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
+}
+
+/*
+ * Truncates rather than wraps: the summary is context for a decision the
+ * buttons make, so it must never be the thing that grows the strip.
+ */
+[data-slot="attention-row-summary"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+[data-slot="attention-row-actions"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/*
+ * Narrow panes and phones: the summary is the first thing to go, because the
+ * title says which session and the buttons say what you can do - the sentence
+ * in between is the only part that is re-readable once you are in the pane.
+ */
+@media (max-width: 720px) {
+  [data-slot="attention-row-summary"] {
+    display: none;
+  }
+
+  [data-slot="attention-row-title"] {
+    max-width: 14ch;
+  }
+}

@@ -97,7 +97,7 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
   return (
     <Card {...rest} data-kind="tool-error-card" data-open={open() ? "true" : "false"} variant="error">
       <Collapsible class="tool-collapsible" data-open={open() ? "true" : "false"} open={open()} onOpenChange={setOpen}>
-        <Collapsible.Trigger>
+        <Collapsible.Trigger as="div" role="button" tabIndex={0}>
           <div data-component="tool-trigger">
             <div data-slot="basic-tool-tool-trigger-content">
               <span data-slot="basic-tool-tool-indicator" data-component="tool-error-card-icon">

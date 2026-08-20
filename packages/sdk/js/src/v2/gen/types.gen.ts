@@ -2029,6 +2029,19 @@ export type Config = {
   }
 }
 
+export type NotFoundError = {
+  name: "NotFoundError"
+  data: {
+    message: string
+  }
+}
+
+export type ConflictError = {
+  _tag: "ConflictError"
+  message: string
+  resource?: string
+}
+
 export type Model = {
   id: string
   providerID: string
@@ -2328,6 +2341,29 @@ export type VcsFileDiff = {
   status?: "added" | "deleted" | "modified"
 }
 
+export type VcsCommit = {
+  hash: string
+  parents: Array<string>
+  refs: Array<string>
+  author: string
+  email: string
+  date: string
+  subject: string
+  body: string
+}
+
+export type VcsHistory = {
+  items: Array<VcsCommit>
+  offset: number
+  limit: number
+  hasMore: boolean
+}
+
+export type VcsCommitPatch = {
+  patch: string
+  truncated: boolean
+}
+
 export type VcsApplyError = {
   name: "VcsApplyError"
   data: {
@@ -2540,13 +2576,6 @@ export type ProviderAuthError1 = {
   }
 }
 
-export type NotFoundError = {
-  name: "NotFoundError"
-  data: {
-    message: string
-  }
-}
-
 export type TextPartInput = {
   id?: string
   type: "text"
@@ -2709,12 +2738,6 @@ export type PromptInput = {
   text: string
   files?: Array<PromptInputFileAttachment>
   agents?: Array<PromptAgentAttachment>
-}
-
-export type ConflictError = {
-  _tag: "ConflictError"
-  message: string
-  resource?: string
 }
 
 export type ServiceUnavailableError = {
@@ -7405,6 +7428,594 @@ export type EventSubscribeResponses = {
 
 export type EventSubscribeResponse = EventSubscribeResponses[keyof EventSubscribeResponses]
 
+export type BoardListData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/board"
+}
+
+export type BoardListErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type BoardListError = BoardListErrors[keyof BoardListErrors]
+
+export type BoardListResponses = {
+  /**
+   * List of boards
+   */
+  200: Array<{
+    id: string
+    name: string
+    bookmarked: boolean
+    sessionCount: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    time: {
+      created: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      updated: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    }
+  }>
+}
+
+export type BoardListResponse = BoardListResponses[keyof BoardListResponses]
+
+export type BoardCreateData = {
+  body?: {
+    name: string
+  }
+  path?: never
+  query?: never
+  url: "/board"
+}
+
+export type BoardCreateErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type BoardCreateError = BoardCreateErrors[keyof BoardCreateErrors]
+
+export type BoardCreateResponses = {
+  /**
+   * Created board
+   */
+  200: {
+    id: string
+    name: string
+    bookmarked: boolean
+    sessionCount: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    time: {
+      created: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      updated: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    }
+  }
+}
+
+export type BoardCreateResponse = BoardCreateResponses[keyof BoardCreateResponses]
+
+export type BoardRemoveData = {
+  body?: never
+  path: {
+    boardID: string
+  }
+  query?: never
+  url: "/board/{boardID}"
+}
+
+export type BoardRemoveErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardRemoveError = BoardRemoveErrors[keyof BoardRemoveErrors]
+
+export type BoardRemoveResponses = {
+  /**
+   * Deleted board
+   */
+  200: boolean
+}
+
+export type BoardRemoveResponse = BoardRemoveResponses[keyof BoardRemoveResponses]
+
+export type BoardGetData = {
+  body?: never
+  path: {
+    boardID: string
+  }
+  query?: never
+  url: "/board/{boardID}"
+}
+
+export type BoardGetErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardGetError = BoardGetErrors[keyof BoardGetErrors]
+
+export type BoardGetResponses = {
+  /**
+   * Board
+   */
+  200: {
+    id: string
+    name: string
+    bookmarked: boolean
+    sessionCount: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    time: {
+      created: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      updated: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    }
+  }
+}
+
+export type BoardGetResponse = BoardGetResponses[keyof BoardGetResponses]
+
+export type BoardUpdateData = {
+  body?: {
+    name?: string
+    bookmarked?: boolean
+  }
+  path: {
+    boardID: string
+  }
+  query?: never
+  url: "/board/{boardID}"
+}
+
+export type BoardUpdateErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardUpdateError = BoardUpdateErrors[keyof BoardUpdateErrors]
+
+export type BoardUpdateResponses = {
+  /**
+   * Updated board
+   */
+  200: {
+    id: string
+    name: string
+    bookmarked: boolean
+    sessionCount: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    time: {
+      created: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      updated: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    }
+  }
+}
+
+export type BoardUpdateResponse = BoardUpdateResponses[keyof BoardUpdateResponses]
+
+export type BoardWorkspacesData = {
+  body?: never
+  path: {
+    boardID: string
+  }
+  query?: never
+  url: "/board/{boardID}/workspace"
+}
+
+export type BoardWorkspacesErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardWorkspacesError = BoardWorkspacesErrors[keyof BoardWorkspacesErrors]
+
+export type BoardWorkspacesResponses = {
+  /**
+   * Board workspace targets
+   */
+  200: Array<{
+    id: string
+    boardID: string
+    name: string
+    directory: string
+    time: {
+      created: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      updated: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    }
+  }>
+}
+
+export type BoardWorkspacesResponse = BoardWorkspacesResponses[keyof BoardWorkspacesResponses]
+
+export type BoardCreateWorkspaceData = {
+  body?: {
+    name: string
+    directory: string
+  }
+  path: {
+    boardID: string
+  }
+  query?: never
+  url: "/board/{boardID}/workspace"
+}
+
+export type BoardCreateWorkspaceErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * Error
+   */
+  500: NotFoundError | ConflictError
+}
+
+export type BoardCreateWorkspaceError = BoardCreateWorkspaceErrors[keyof BoardCreateWorkspaceErrors]
+
+export type BoardCreateWorkspaceResponses = {
+  /**
+   * Created workspace target
+   */
+  200: {
+    id: string
+    boardID: string
+    name: string
+    directory: string
+    time: {
+      created: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      updated: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    }
+  }
+}
+
+export type BoardCreateWorkspaceResponse = BoardCreateWorkspaceResponses[keyof BoardCreateWorkspaceResponses]
+
+export type BoardRemoveWorkspaceData = {
+  body?: never
+  path: {
+    boardID: string
+    workspaceID: string
+  }
+  query?: never
+  url: "/board/{boardID}/workspace/{workspaceID}"
+}
+
+export type BoardRemoveWorkspaceErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardRemoveWorkspaceError = BoardRemoveWorkspaceErrors[keyof BoardRemoveWorkspaceErrors]
+
+export type BoardRemoveWorkspaceResponses = {
+  /**
+   * Deleted workspace target
+   */
+  200: boolean
+}
+
+export type BoardRemoveWorkspaceResponse = BoardRemoveWorkspaceResponses[keyof BoardRemoveWorkspaceResponses]
+
+export type BoardUpdateWorkspaceData = {
+  body?: {
+    name?: string
+    directory?: string
+  }
+  path: {
+    boardID: string
+    workspaceID: string
+  }
+  query?: never
+  url: "/board/{boardID}/workspace/{workspaceID}"
+}
+
+export type BoardUpdateWorkspaceErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * Error
+   */
+  500: NotFoundError | ConflictError
+}
+
+export type BoardUpdateWorkspaceError = BoardUpdateWorkspaceErrors[keyof BoardUpdateWorkspaceErrors]
+
+export type BoardUpdateWorkspaceResponses = {
+  /**
+   * Updated workspace target
+   */
+  200: {
+    id: string
+    boardID: string
+    name: string
+    directory: string
+    time: {
+      created: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      updated: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    }
+  }
+}
+
+export type BoardUpdateWorkspaceResponse = BoardUpdateWorkspaceResponses[keyof BoardUpdateWorkspaceResponses]
+
+export type BoardSessionsData = {
+  body?: never
+  path: {
+    boardID: string
+  }
+  query?: {
+    limit?: string
+    offset?: string
+    search?: string
+  }
+  url: "/board/{boardID}/session"
+}
+
+export type BoardSessionsErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardSessionsError = BoardSessionsErrors[keyof BoardSessionsErrors]
+
+export type BoardSessionsResponses = {
+  /**
+   * Page of board sessions
+   */
+  200: {
+    items: Array<Session>
+    total: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  }
+}
+
+export type BoardSessionsResponse = BoardSessionsResponses[keyof BoardSessionsResponses]
+
+export type BoardRemoveSessionData = {
+  body?: never
+  path: {
+    boardID: string
+    sessionID: string
+  }
+  query?: never
+  url: "/board/{boardID}/session/{sessionID}"
+}
+
+export type BoardRemoveSessionErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardRemoveSessionError = BoardRemoveSessionErrors[keyof BoardRemoveSessionErrors]
+
+export type BoardRemoveSessionResponses = {
+  /**
+   * Removed session from board
+   */
+  200: boolean
+}
+
+export type BoardRemoveSessionResponse = BoardRemoveSessionResponses[keyof BoardRemoveSessionResponses]
+
+export type BoardSessionData = {
+  body?: never
+  path: {
+    boardID: string
+    sessionID: string
+  }
+  query?: never
+  url: "/board/{boardID}/session/{sessionID}"
+}
+
+export type BoardSessionErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardSessionError = BoardSessionErrors[keyof BoardSessionErrors]
+
+export type BoardSessionResponses = {
+  /**
+   * Board session
+   */
+  200: Session
+}
+
+export type BoardSessionResponse = BoardSessionResponses[keyof BoardSessionResponses]
+
+export type BoardMoveSessionData = {
+  body?: never
+  path: {
+    boardID: string
+    sessionID: string
+  }
+  query?: never
+  url: "/board/{boardID}/session/{sessionID}"
+}
+
+export type BoardMoveSessionErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * Error
+   */
+  500: NotFoundError | ConflictError
+}
+
+export type BoardMoveSessionError = BoardMoveSessionErrors[keyof BoardMoveSessionErrors]
+
+export type BoardMoveSessionResponses = {
+  /**
+   * Moved session into board
+   */
+  200: boolean
+}
+
+export type BoardMoveSessionResponse = BoardMoveSessionResponses[keyof BoardMoveSessionResponses]
+
+export type BoardSessionWorkspaceData = {
+  body?: never
+  path: {
+    boardID: string
+    sessionID: string
+  }
+  query?: never
+  url: "/board/{boardID}/session/{sessionID}/workspace"
+}
+
+export type BoardSessionWorkspaceErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardSessionWorkspaceError = BoardSessionWorkspaceErrors[keyof BoardSessionWorkspaceErrors]
+
+export type BoardSessionWorkspaceResponses = {
+  /**
+   * Selected workspace target for a Board session
+   */
+  200: {
+    workspace?: {
+      id: string
+      boardID: string
+      name: string
+      directory: string
+      time: {
+        created: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        updated: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
+    }
+  }
+}
+
+export type BoardSessionWorkspaceResponse = BoardSessionWorkspaceResponses[keyof BoardSessionWorkspaceResponses]
+
+export type BoardSetSessionWorkspaceData = {
+  body?: {
+    workspaceID?: string
+  }
+  path: {
+    boardID: string
+    sessionID: string
+  }
+  query?: never
+  url: "/board/{boardID}/session/{sessionID}/workspace"
+}
+
+export type BoardSetSessionWorkspaceErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardSetSessionWorkspaceError = BoardSetSessionWorkspaceErrors[keyof BoardSetSessionWorkspaceErrors]
+
+export type BoardSetSessionWorkspaceResponses = {
+  /**
+   * Selected workspace target updated; omit workspaceID to use the session directory
+   */
+  200: boolean
+}
+
+export type BoardSetSessionWorkspaceResponse =
+  BoardSetSessionWorkspaceResponses[keyof BoardSetSessionWorkspaceResponses]
+
+export type BoardReorderSessionsData = {
+  body?: {
+    sessionIDs: Array<string>
+  }
+  path: {
+    boardID: string
+  }
+  query?: never
+  url: "/board/{boardID}/session/reorder"
+}
+
+export type BoardReorderSessionsErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type BoardReorderSessionsError = BoardReorderSessionsErrors[keyof BoardReorderSessionsErrors]
+
+export type BoardReorderSessionsResponses = {
+  /**
+   * Reordered board sessions
+   */
+  200: boolean
+}
+
+export type BoardReorderSessionsResponse = BoardReorderSessionsResponses[keyof BoardReorderSessionsResponses]
+
 export type ConfigGetData = {
   body?: never
   path?: never
@@ -8222,6 +8833,67 @@ export type VcsDiffResponses = {
 }
 
 export type VcsDiffResponse = VcsDiffResponses[keyof VcsDiffResponses]
+
+export type VcsHistoryData = {
+  body?: never
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+    limit?: string
+    offset?: string
+  }
+  url: "/vcs/history"
+}
+
+export type VcsHistoryErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type VcsHistoryError = VcsHistoryErrors[keyof VcsHistoryErrors]
+
+export type VcsHistoryResponses = {
+  /**
+   * VCS history
+   */
+  200: VcsHistory
+}
+
+export type VcsHistoryResponse = VcsHistoryResponses[keyof VcsHistoryResponses]
+
+export type VcsCommitPatchData = {
+  body?: never
+  path?: never
+  query: {
+    directory?: string
+    workspace?: string
+    commit: string
+    parent?: string
+    context?: string
+  }
+  url: "/vcs/commit-patch"
+}
+
+export type VcsCommitPatchErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type VcsCommitPatchError = VcsCommitPatchErrors[keyof VcsCommitPatchErrors]
+
+export type VcsCommitPatchResponses = {
+  /**
+   * VCS commit patch
+   */
+  200: VcsCommitPatch
+}
+
+export type VcsCommitPatchResponse = VcsCommitPatchResponses[keyof VcsCommitPatchResponses]
 
 export type VcsDiffRawData = {
   body?: never

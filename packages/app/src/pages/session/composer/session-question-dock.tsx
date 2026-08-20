@@ -13,6 +13,7 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { useServerSDK } from "@/context/server-sdk"
 import { ScopedKey } from "@/utils/server-scope"
+import { useBoardPaneActive } from "@/context/board-pane"
 
 const cache = new Map<string, { tab: number; answers: QuestionAnswer[]; custom: string[]; customOn: boolean[] }>()
 
@@ -65,6 +66,7 @@ export const SessionQuestionDock: Component<{ request: QuestionRequest; onSubmit
   const sdk = useSDK()
   const serverSDK = useServerSDK()
   const language = useLanguage()
+  const paneActive = useBoardPaneActive()
   const cacheKey = ScopedKey.from(serverSDK().scope, props.request.id)
 
   const questions = createMemo(() => props.request.questions)
@@ -131,22 +133,25 @@ export const SessionQuestionDock: Component<{ request: QuestionRequest; onSubmit
   const measure = () => {
     if (!root) return
 
-    const scroller = document.querySelector(".scroll-view__viewport")
+    const panel = root.closest('[data-slot="session-panel"]')
+    const scroller = panel?.querySelector(".scroll-view__viewport")
     const head = scroller instanceof HTMLElement ? scroller.firstElementChild : undefined
-    const top =
-      head instanceof HTMLElement && head.classList.contains("sticky") ? head.getBoundingClientRect().bottom : 0
-    if (!top) {
+    const boundary = panel instanceof HTMLElement ? panel.getBoundingClientRect() : undefined
+    if (!boundary) {
       root.style.removeProperty("--question-prompt-max-height")
       return
     }
+    const top = head instanceof HTMLElement && head.classList.contains("sticky")
+      ? head.getBoundingClientRect().bottom
+      : boundary.top
 
     const dock = root.closest('[data-component="session-prompt-dock"]')
     if (!(dock instanceof HTMLElement)) return
 
-    const dockBottom = dock.getBoundingClientRect().bottom
+    const dockBottom = Math.min(dock.getBoundingClientRect().bottom, boundary.bottom)
     const below = Math.max(0, dockBottom - root.getBoundingClientRect().bottom)
     const gap = 8
-    const max = Math.max(240, Math.floor(dockBottom - top - gap - below))
+    const max = Math.max(96, Math.floor(dockBottom - top - gap - below))
     root.style.setProperty("--question-prompt-max-height", `${max}px`)
   }
 
@@ -188,14 +193,18 @@ export const SessionQuestionDock: Component<{ request: QuestionRequest; onSubmit
     makeEventListener(window, "resize", update)
 
     const dock = root?.closest('[data-component="session-prompt-dock"]')
-    const scroller = document.querySelector(".scroll-view__viewport")
-    createResizeObserver([dock, scroller], update)
+    const panel = root?.closest('[data-slot="session-panel"]')
+    const scroller = panel?.querySelector(".scroll-view__viewport")
+    createResizeObserver([panel, dock, scroller], update)
 
     onCleanup(() => {
       if (raf !== undefined) cancelAnimationFrame(raf)
     })
 
-    focus(pickFocus())
+    // A background board pane must not steal active-pane ownership merely
+    // because a question arrived. The Board overview treats focus as an explicit pane
+    // selection, so autofocus is reserved for the pane the user already owns.
+    if (paneActive()) focus(pickFocus())
   })
 
   createEffect(() => {

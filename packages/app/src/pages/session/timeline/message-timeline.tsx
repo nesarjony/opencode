@@ -13,8 +13,8 @@ import {
 } from "solid-js"
 import { createStore, produce } from "solid-js/store"
 import { Dynamic } from "solid-js/web"
-import { useNavigate } from "@solidjs/router"
-import { useMutation } from "@tanstack/solid-query"
+import { A, useLocation, useNavigate } from "@solidjs/router"
+import { createQuery, useMutation, useQueryClient } from "@tanstack/solid-query"
 import { createVirtualizer, defaultRangeExtractor, elementScroll, type VirtualItem } from "@tanstack/solid-virtual"
 import { Accordion } from "@opencode-ai/ui/accordion"
 import { Button } from "@opencode-ai/ui/button"
@@ -70,6 +70,8 @@ import { useTabs } from "@/context/tabs"
 import { legacySessionHref, requireServerKey, sessionHref } from "@/utils/session-route"
 import { useSDK } from "@/context/sdk"
 import { useSync } from "@/context/sync"
+import { useBoardBar } from "@/context/board-bar"
+import { useBoardScope } from "@/context/board-scope"
 import { notifySessionTabsRemoved } from "@/components/titlebar-session-events"
 import { sessionTitle } from "@/utils/session-title"
 import { scheduleConnectedMeasure } from "./measure"
@@ -235,6 +237,199 @@ function TimelineDiffView(props: { diff: SummaryDiff }) {
   )
 }
 
+function BoardSessionLocation(props: {
+  boardID: string
+  sessionID: string
+  project: string
+  worktree: string
+  branch?: string
+}) {
+  const serverSDK = useServerSDK()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const [editing, setEditing] = createSignal(false)
+  const [filter, setFilter] = createSignal("")
+  const workspace = () => props.project === props.worktree ? "main" : getFilename(props.worktree)
+  const boardWorkspaces = createQuery(() => ({
+    queryKey: ["board-workspaces", serverSDK().scope, props.boardID] as const,
+    queryFn: () => serverSDK().client.board.workspaces({ boardID: props.boardID }).then((result) => result.data ?? []),
+    retry: false,
+  }))
+  const selectedWorkspace = createQuery(() => ({
+    queryKey: ["board-session-workspace", serverSDK().scope, props.boardID, props.sessionID] as const,
+    queryFn: () =>
+      serverSDK()
+        .client.board.sessionWorkspace({ boardID: props.boardID, sessionID: props.sessionID })
+        .then((result) => result.data),
+    retry: false,
+  }))
+  const environments = createQuery(() => ({
+    enabled: editing(),
+    queryKey: [
+      "session-environments",
+      serverSDK().scope,
+      props.project,
+      (boardWorkspaces.data ?? []).map((item) => item.directory).join("\0"),
+    ] as const,
+    queryFn: async () => {
+      const result = await serverSDK().client.worktree.list({ directory: props.project })
+      return [
+        props.worktree,
+        ...(result.data ?? []),
+        ...(boardWorkspaces.data ?? []).map((item) => item.directory),
+      ].filter((directory, index, items) => items.indexOf(directory) === index)
+    },
+    retry: false,
+  }))
+  const reviewDirectory = createMemo(() => selectedWorkspace.data?.workspace?.directory ?? props.worktree)
+  const matchingEnvironments = createMemo(() => {
+    const needle = filter().trim().toLowerCase()
+    return (environments.data ?? []).filter((directory) =>
+      !needle || `${getFilename(directory)} ${directory}`.toLowerCase().includes(needle),
+    )
+  })
+  const visibleEnvironments = createMemo(() => {
+    if (filter().trim()) return matchingEnvironments().slice(0, 16)
+    const relevant = new Set([
+      props.worktree,
+      reviewDirectory(),
+      ...(boardWorkspaces.data ?? []).map((item) => item.directory),
+    ])
+    return matchingEnvironments().filter((directory) => relevant.has(directory)).slice(0, 8)
+  })
+  const switchReview = useMutation(() => ({
+    mutationFn: async (directory: string) => {
+      if (directory === props.worktree) {
+        const result = await serverSDK().client.board.setSessionWorkspace({
+          boardID: props.boardID,
+          sessionID: props.sessionID,
+        })
+        if (!result.data) throw result.error
+        return
+      }
+      const current = boardWorkspaces.data?.find((item) => item.directory === directory)
+      const workspaceID = current?.id ?? await serverSDK()
+        .client.board.createWorkspace({ boardID: props.boardID, name: getFilename(directory), directory })
+        .then((result) => {
+          if (!result.data) throw result.error
+          return result.data.id
+        })
+      const result = await serverSDK().client.board.setSessionWorkspace({
+        boardID: props.boardID,
+        sessionID: props.sessionID,
+        workspaceID,
+      })
+      if (!result.data) throw result.error
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["board-session-workspace", serverSDK().scope, props.boardID, props.sessionID],
+      })
+      void queryClient.invalidateQueries({ queryKey: ["board-workspaces", serverSDK().scope, props.boardID] })
+    },
+    onError: (error) => {
+      showToast({
+        variant: "error",
+        title: "Could not switch review worktree",
+        description: error instanceof Error ? error.message : String(error),
+      })
+    },
+  }))
+  return (
+    <div class="ml-1 flex min-w-0 flex-1 items-center sm:max-w-[340px]">
+      <div
+        class="flex h-7 min-w-0 flex-1 items-center gap-1 px-1.5 text-[10px] text-v2-text-text-muted"
+        aria-label={`Project ${props.project}; worktree ${props.worktree}${props.branch ? `; branch ${props.branch}` : ""}`}
+      >
+        <span class="min-w-0 truncate font-mono">{getFilename(props.project)}</span>
+        <span aria-hidden="true" class="shrink-0 opacity-50">/</span>
+        <span class="min-w-0 truncate">{workspace()}</span>
+        <Show when={props.branch}>
+          <span aria-hidden="true" class="shrink-0 opacity-50">·</span>
+          <span class="min-w-0 truncate">{props.branch}</span>
+        </Show>
+      </div>
+      <MenuV2
+        placement="bottom-end"
+        gutter={6}
+        onOpenChange={(open) => {
+          setEditing(open)
+          if (!open) setFilter("")
+        }}
+      >
+        <MenuV2.Trigger
+          class="flex size-7 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted outline-none hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover data-[expanded]:bg-v2-overlay-simple-overlay-pressed data-[expanded]:text-v2-icon-icon-base"
+          aria-label="Edit worktree settings"
+          title="Edit worktree settings"
+        >
+          <IconV2 name="edit" size="small" />
+        </MenuV2.Trigger>
+        <MenuV2.Portal>
+          <MenuV2.Content class="w-[calc(100vw-56px)] overflow-hidden p-0 sm:w-[360px]">
+            <div class="px-3 pb-2.5 pt-3">
+              <span class="block text-[12px] font-[600] text-v2-text-text-base">Review worktree</span>
+              <span class="mt-0.5 block text-[10px] leading-4 text-v2-text-text-faint">
+                Git and file study only. Chat remains in {workspace()}.
+              </span>
+            </div>
+            <div class="border-y border-v2-border-border-muted p-2">
+              <label class="flex h-9 items-center gap-2 rounded-md bg-v2-background-bg-base px-2.5 ring-1 ring-inset ring-v2-border-border-muted focus-within:ring-v2-border-border-focus">
+                <IconV2 name="magnifying-glass" size="small" class="shrink-0 text-v2-icon-icon-muted" />
+                <input
+                  autofocus
+                  type="search"
+                  value={filter()}
+                  placeholder="Find a worktree"
+                  class="min-w-0 flex-1 bg-transparent text-[12px] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
+                  onClick={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  onInput={(event) => setFilter(event.currentTarget.value)}
+                />
+              </label>
+            </div>
+            <div class="max-h-64 overflow-y-auto p-1.5">
+              <Show
+                when={!environments.isPending}
+                fallback={<div class="px-3 py-6 text-center text-[11px] text-v2-text-text-muted">Finding worktrees…</div>}
+              >
+                <For each={visibleEnvironments()}>
+                  {(directory) => (
+                    <MenuV2.Item
+                      class="h-10"
+                      disabled={switchReview.isPending}
+                      title={directory}
+                      onSelect={() => switchReview.mutate(directory)}
+                    >
+                      <IconV2 name={directory === props.worktree ? "monitor" : "workspace-isolated"} class="shrink-0 text-v2-icon-icon-muted" />
+                      <span class="min-w-0 flex-1 truncate">{directory === props.worktree ? `Session worktree · ${workspace()}` : getFilename(directory)}</span>
+                      <Show when={reviewDirectory() === directory}><IconV2 name="check" class="shrink-0" /></Show>
+                    </MenuV2.Item>
+                  )}
+                </For>
+                <Show when={!visibleEnvironments().length}>
+                  <p class="px-3 py-6 text-center text-[11px] leading-4 text-v2-text-text-muted">
+                    {filter() ? "No worktree matches this search." : "No worktrees found."}
+                  </p>
+                </Show>
+                <Show when={matchingEnvironments().length > visibleEnvironments().length}>
+                  <p class="px-3 py-2 text-center text-[10px] text-v2-text-text-faint">
+                    Type to search {matchingEnvironments().length - visibleEnvironments().length} more worktrees
+                  </p>
+                </Show>
+              </Show>
+            </div>
+            <MenuV2.Separator />
+            <MenuV2.Item onSelect={() => navigate(`/boards/${encodeURIComponent(props.boardID)}?create=session&worktree=${encodeURIComponent(props.worktree)}`)}>
+              <IconV2 name="plus" class="shrink-0 text-v2-icon-icon-muted" />
+              Continue in another worktree…
+            </MenuV2.Item>
+          </MenuV2.Content>
+        </MenuV2.Portal>
+      </MenuV2>
+    </div>
+  )
+}
+
 export function MessageTimeline(props: {
   actions?: UserActions
   scroll: { overflow: boolean; bottom: boolean; jump: boolean }
@@ -272,6 +467,11 @@ export function MessageTimeline(props: {
   const initialMeasurements = cached?.measurements
   const coldBottomMount = !initialMeasurements?.length && props.shouldAnchorBottom()
   const platform = usePlatform()
+  const location = useLocation()
+  const boardBar = useBoardBar()
+  const boardScope = useBoardScope()
+  const focusedBoardSession = createMemo(() => Boolean(boardScope() && location.pathname.includes("/sessions/")))
+  const projectDirectory = createMemo(() => sync().project?.worktree ?? sdk().directory)
 
   const [listRoot, setListRoot] = createSignal<HTMLDivElement>()
   const sessionID = createMemo(() => params.id)
@@ -329,7 +529,11 @@ export function MessageTimeline(props: {
     if (value) return value
     return language.t("command.session.new")
   })
-  const showHeader = createMemo(() => !!(titleValue() || parentID()))
+  const showHeader = createMemo(
+    () =>
+      !!(titleValue() || parentID()) &&
+      !(boardScope() && location.pathname.includes("/sessions/") && boardBar.visible()),
+  )
   const projection = createTimelineProjection({
     messages: sessionMessages,
     userMessages: () => props.userMessages,
@@ -529,11 +733,14 @@ export function MessageTimeline(props: {
   }
 
   let measuredSessionKey = sessionKey()
+  let measuredHeader = showHeader()
   createEffect(() => {
     const key = sessionKey()
     timelineRows().length
-    if (measuredSessionKey !== key) {
+    const header = showHeader()
+    if (measuredSessionKey !== key || measuredHeader !== header) {
       measuredSessionKey = key
+      measuredHeader = header
       virtualizer.measure()
     }
     maybeAnchorBottom()
@@ -1440,6 +1647,18 @@ export function MessageTimeline(props: {
                 }}
               >
                 <div class="flex items-center min-w-0 flex-1 w-full">
+                  <Show when={focusedBoardSession() && !boardBar.visible()}>
+                    <A
+                      href={`/boards/${encodeURIComponent(boardScope()!)}`}
+                      class="-ml-1 mr-0.5 flex size-8 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted outline-none transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover"
+                      aria-label="Back to Board"
+                      title="Back to Board"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                        <path d="M8.5 3.5 5 7l3.5 3.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </A>
+                  </Show>
                   <Show when={parentID()}>
                     <button
                       type="button"
@@ -1509,6 +1728,15 @@ export function MessageTimeline(props: {
                         onBlur={closeTitleEditor}
                       />
                     </Show>
+                  </Show>
+                  <Show when={boardScope()}>
+                    <BoardSessionLocation
+                      boardID={boardScope()!}
+                      sessionID={sessionID()!}
+                      project={projectDirectory()}
+                      worktree={sdk().directory}
+                      branch={sync().data.vcs?.branch}
+                    />
                   </Show>
                 </div>
               </div>
