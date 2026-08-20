@@ -935,6 +935,38 @@ describe("session.compaction.process", () => {
     }),
   )
 
+  it.instance(
+    "skips synthetic continue after a naturally finished assistant turn",
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      const ssn = yield* SessionNs.Service
+      const session = yield* ssn.create({})
+      const user = yield* createUserMessage(session.id, "hello")
+      yield* createAssistantMessage(session.id, user.id, test.directory)
+      yield* createCompactionMarker(session.id)
+      const msgs = yield* ssn.messages({ sessionID: session.id })
+      const parent = msgs.at(-1)?.info.id
+      expect(parent).toBeTruthy()
+
+      const result = yield* SessionCompaction.use.process({
+        parentID: parent!,
+        messages: msgs,
+        sessionID: session.id,
+        auto: true,
+      })
+
+      const all = yield* ssn.messages({ sessionID: session.id })
+      expect(result).toBe("stop")
+      expect(
+        all.some((msg) =>
+          msg.parts.some(
+            (part) => part.type === "text" && part.synthetic && part.metadata?.compaction_continue === true,
+          ),
+        ),
+      ).toBe(false)
+    }),
+  )
+
   itCompaction.instance(
     "persists tail_start_id for retained recent turns",
     Effect.gen(function* () {

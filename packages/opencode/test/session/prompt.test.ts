@@ -704,6 +704,43 @@ it.instance("loop stops provider overflow instead of auto-compacting when disabl
   }),
 )
 
+
+it.instance("loop stops after three consecutive overflow compaction attempts", () =>
+  Effect.gen(function* () {
+    const { llm } = yield* useServerConfig(providerCfg)
+    const prompt = yield* SessionPrompt.Service
+    const sessions = yield* Session.Service
+    const chat = yield* sessions.create({ title: "Pinned" })
+
+    yield* llm.error(413, { error: { message: "request entity too large" } })
+    yield* llm.text("first summary")
+    yield* llm.error(413, { error: { message: "request entity too large" } })
+    yield* llm.text("second summary")
+    yield* llm.error(413, { error: { message: "request entity too large" } })
+    yield* prompt.prompt({
+      sessionID: chat.id,
+      agent: "build",
+      noReply: true,
+      parts: [{ type: "text", text: "hello" }],
+    })
+
+    const result = yield* prompt.loop({ sessionID: chat.id })
+    const messages = yield* sessions.messages({ sessionID: chat.id })
+    const compactions = messages.filter(
+      (message) => message.info.role === "assistant" && message.info.mode === "compaction",
+    )
+
+    expect(yield* llm.hits).toHaveLength(5)
+    expect(compactions).toHaveLength(2)
+    expect(result.info.role).toBe("assistant")
+    if (result.info.role === "assistant") {
+      expect(result.info.error?.name).toBe("ContextOverflowError")
+      expect(result.info.finish).toBe("error")
+      expect(JSON.stringify(result.info.error)).toContain("three compaction attempts")
+    }
+  }),
+)
+
 noLLMServer.instance.skip(
   "prompt emits v2 prompted and synthetic events (v2 projector disabled)",
   () =>
